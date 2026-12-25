@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // One shop per owner: shopId is the owner's Auth uid.
+    function isOwner(shopId) {
+      return request.auth != null && request.auth.uid == shopId;
+    }
+    function ownsExisting() { return isOwner(resource.data.shopId); }
+    function ownsIncoming() { return isOwner(request.resource.data.shopId); }
+
+    match /shops/{shopId} {
+      allow get: if isOwner(shopId);
+      allow create: if isOwner(shopId) && ownsIncoming()
+        && getAfter(/databases/$(database)/documents/slugs/$(request.resource.data.slug)).data.shopId == shopId;
+      allow update: if isOwner(shopId) && ownsIncoming()
+        && request.resource.data.slug == resource.data.slug;
+    }
+
+    // Reserves the public URL. No update or delete, so a slug cannot be taken over.
+    match /slugs/{slug} {
+      allow get: if request.auth != null;
+      allow create: if ownsIncoming()
+        && getAfter(/databases/$(database)/documents/shops/$(request.auth.uid)).data.slug == slug;
+    }
+
+    match /openingHours/{shopId} {
+      allow get: if isOwner(shopId);
+      allow create, update: if isOwner(shopId) && ownsIncoming();
+    }
+
+    match /staff/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming();
+      allow update: if ownsExisting() && ownsIncoming();
+    }
+    match /services/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming();
+      allow update: if ownsExisting() && ownsIncoming();
+    }
+    match /closures/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming();
+      allow update: if ownsExisting() && ownsIncoming();
+    }
+
+    // Everything else (bookings, clients, loyalty, reminders) stays closed
+    // until its phase. Public visitors never read Firestore directly.
+  }
+}

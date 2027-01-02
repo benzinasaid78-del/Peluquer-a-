@@ -59,7 +59,6 @@ export default function CardPage({ params }: { params: Promise<{ token: string }
           <div className="mt-5"><QrBox value={url} size={170} /></div>
           <p className="mx-auto mt-3 max-w-xs text-[13px] leading-relaxed text-muted">Guarda esta página en tu móvil y enseña el código en el salón para sumar tu sello en cada visita.</p>
           <Link href={`/book/${card.shopSlug}`}><Button variant="accent" className="mt-5 w-full"><CalendarPlus size={16} /> Reservar cita</Button></Link>
-          <Link href={`/dashboard/fidelidad?token=${token}`} className="mt-4 block text-[13px] text-muted underline-offset-2 hover:underline">Soy el salón: añadir sello</Link>
         </Card>
       </div>
     </main>

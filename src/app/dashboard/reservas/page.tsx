@@ -25,7 +25,7 @@ function byRequest(a: Booking, b: Booking) {
   if (ca == null && cb != null) return 1;
   return b.startAt.localeCompare(a.startAt) || b.endAt.localeCompare(a.endAt) || a.clientName.localeCompare(b.clientName);
 }
-const pedidoFmt = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+const reservaFmt = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 export default function Reservas() {
   const s = useStore();
   const [q, setQ] = useState(""); const [date, setDate] = useState("");
@@ -42,7 +42,7 @@ export default function Reservas() {
   const rows = filtered.slice((page - 1) * PAGE, page * PAGE);
   const act = (b: Booking, st: BookingStatus) => s.setBookingStatus(b, st);
   const when = (b: Booking) => `${fmtDate(b.startAt.slice(0, 10))} · ${b.startAt.slice(11, 16)}`;
-  const pedido = (b: Booking) => { const t = createdMs(b); return t == null ? null : pedidoFmt.format(new Date(t)).replace(",", " ·"); };
+  const reserva = (b: Booking) => { const t = createdMs(b); return t == null ? null : reservaFmt.format(new Date(t)).replace(",", " ·"); };
   const actions = (b: Booking) => (
     <Dropdown trigger={<span className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-zinc-100 hover:text-ink"><MoreHorizontal size={17} /></span>}>
       {b.status === "pending" && <MenuItem onClick={() => act(b, "confirmed")}><Check size={15} /> Confirmar</MenuItem>}
@@ -54,7 +54,7 @@ export default function Reservas() {
 
   return (
     <div className="anim-rise">
-      <PageHead title="Reservas" sub={`${filtered.length} reservas · pedidos más recientes primero`} action={<Button onClick={() => setNewOpen(true)}><Plus size={16} /> Nueva reserva</Button>} />
+      <PageHead title="Reservas" sub={`${filtered.length} en total · reservas más recientes primero`} action={<Button onClick={() => setNewOpen(true)}><Plus size={16} /> Nueva reserva</Button>} />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <span className="relative min-w-52 flex-1 sm:max-w-xs"><Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" /><Input className="pl-8" placeholder="Buscar cliente, teléfono o servicio…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></span>
@@ -79,7 +79,7 @@ export default function Reservas() {
                     </p>
                     <p className="truncate text-[13px] text-muted">{b.serviceName} · {staffName(b.staffId)} · {eur(price(b))}</p>
                     <p className="mt-1 flex items-center gap-2 text-xs text-muted"><span>{b.clientPhone}</span><Badge tone={statusMeta[b.status].tone} dot>{statusMeta[b.status].label}</Badge></p>
-                    {pedido(b) && <p className="mt-0.5 text-xs capitalize text-zinc-400">Pedido: {pedido(b)}</p>}
+                    {reserva(b) && <p className="mt-0.5 text-xs capitalize text-zinc-400">Reserva: {reserva(b)}</p>}
                   </div>
                   <span className="shrink-0">{actions(b)}</span>
                 </li>
@@ -94,7 +94,7 @@ export default function Reservas() {
                       <td className={tdCls}><span className="flex items-center gap-2.5"><Avatar name={b.clientName} size={30} /><span><span className="block font-medium">{b.clientName}</span><span className="block text-xs text-muted">{b.clientPhone}</span></span></span></td>
                       <td className={tdCls}>{b.serviceName}</td>
                       <td className={tdCls}>{staffName(b.staffId)}</td>
-                      <td className={`${tdCls} capitalize`}>{fmtDate(b.startAt.slice(0, 10))}{pedido(b) && <span className="block text-xs normal-case text-zinc-400">Pedido: {pedido(b)}</span>}</td>
+                      <td className={`${tdCls} capitalize`}>{fmtDate(b.startAt.slice(0, 10))}{reserva(b) && <span className="block text-xs normal-case text-zinc-400">Reserva: {reserva(b)}</span>}</td>
                       <td className={`${tdCls} tabular-nums`}>{b.startAt.slice(11, 16)}</td>
                       <td className={`${tdCls} font-medium tabular-nums`}>{eur(price(b))}</td>
                       <td className={tdCls}><Badge tone={statusMeta[b.status].tone} dot>{statusMeta[b.status].label}</Badge></td>

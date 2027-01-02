@@ -57,7 +57,7 @@ export default function Estadisticas() {
           <div className="px-4 pb-4"><AreaChart data={last14.map((d) => d.income)} labels={last14.map((d) => d.label)} format={eur} /></div>
         </Card>
         <Card>
-          <CardHeader title="Servicios más pedidos" sub="Por número de reservas" />
+          <CardHeader title="Servicios más reservados" sub="Por número de reservas" />
           <div className="px-5 pb-5">{byService.length ? <Donut parts={byService} /> : <p className="py-8 text-center text-sm text-muted">Aún sin datos.</p>}</div>
         </Card>
       </div>

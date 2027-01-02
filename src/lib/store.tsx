@@ -1,18 +1,19 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "./firebase";
 import { createBooking, cancelBooking } from "./booking";
 import { stubReminderProvider } from "./reminders";
 import { defaultDays, demoBookings, demoClients, demoServices, demoShop, demoStaff } from "./demo";
-import type { Booking, BookingStatus, Client, Closure, DayHours, Service, Shop, Staff } from "./types";
+import type { Booking, BookingStatus, Client, Closure, DayHours, LoyaltyCard, Service, Shop, Staff } from "./types";
+import { cleanPhone, newToken, phoneHash } from "./loyalty";
 import { Toasts } from "@/components/ui";
 
 export interface Store {
   demo: boolean; loading: boolean; user: User | null; ownerName: string;
   shop: Shop | null; services: Service[]; staff: Staff[]; bookings: Booking[]; clients: Client[];
-  days: DayHours[]; closures: Closure[];
+  days: DayHours[]; closures: Closure[]; loyalty: LoyaltyCard[];
   toast: (t: string) => void;
   createShop: (name: string, slug: string) => Promise<void>;
   addBooking: (b: { name: string; phone: string; date: string; time: string; serviceId: string; staffId: string }) => Promise<boolean>;
@@ -25,7 +26,10 @@ export interface Store {
   saveShop: (patch: Partial<Shop>) => Promise<void>;
   addClosure: (date: string, reason?: string) => Promise<void>;
   deleteClosure: (id: string) => Promise<void>;
-  addStamp: (name: string, phone: string) => Promise<string>;
+  addStamp: (name: string, phone: string, force?: boolean) => Promise<{ message: string; stamps: number; token: string; duplicate?: boolean; rewardReached?: boolean }>;
+  redeemReward: (name: string, phone: string) => Promise<string>;
+  cardTokenFor: (name: string, phone: string) => Promise<string>;
+  sendAbsenceReminder: (c: Client) => Promise<void>;
   logout: () => Promise<void>;
 }
 const Ctx = createContext<Store | null>(null);
@@ -36,6 +40,19 @@ async function load<T>(col: string, shopId: string): Promise<T[]> {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as T);
 }
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+
+async function ensurePublicCard(shop: Shop, name: string, phone: string, hash: string, refId: string, stamps: number): Promise<string> {
+  const existing = await getDocs(query(collection(db(), "publicCards"), where("shopId", "==", shop.id), where("phoneHash", "==", hash)));
+  const data = { shopId: shop.id, shopSlug: shop.slug, shopName: shop.name, clientName: name, clientRef: refId, phoneHash: hash, stamps, stampsForReward: shop.loyaltyStampsForReward || 10, reward: shop.loyaltyReward || "Recompensa" };
+  if (!existing.empty) {
+    await Promise.all(existing.docs.map((d) => updateDoc(d.ref, data)));
+    return existing.docs[0].id;
+  }
+  const token = newToken();
+  await setDoc(doc(db(), "publicCards", token), data);
+  return token;
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const demo = !firebaseConfigured;
@@ -48,6 +65,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [clients, setClients] = useState<Client[]>(demo ? demoClients : []);
   const [days, setDays] = useState<DayHours[]>(defaultDays);
   const [closures, setClosures] = useState<Closure[]>([]);
+  const [loyalty, setLoyalty] = useState<LoyaltyCard[]>([]);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
   const toastId = useRef(0);
   const toast = useCallback((text: string) => {
@@ -57,11 +75,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async (shopId: string) => {
-    const [sv, st, bk, oh, cl, cli] = await Promise.all([
+    const [sv, st, bk, oh, cl, cli, loy] = await Promise.all([
       load<Service>("services", shopId), load<Staff>("staff", shopId), load<Booking>("bookings", shopId),
       load<{ days: DayHours[] }>("openingHours", shopId), load<Closure>("closures", shopId), load<Client>("clients", shopId),
+      load<LoyaltyCard>("loyaltyCards", shopId),
     ]);
     setServices(sv); setStaff(st); setClosures(cl); setClients(cli);
+    const hashes = await Promise.all(cli.map(async (c) => [await phoneHash(c.phone), c.phone] as const));
+    const byHash = new Map(hashes);
+    setLoyalty(loy.map((l) => ({ ...l, phone: l.phone ?? (l.phoneHash ? byHash.get(l.phoneHash) : undefined) })));
     setBookings(bk.sort((a, b) => a.startAt.localeCompare(b.startAt)));
     if (oh[0]) setDays(oh[0].days);
   }, []);
@@ -79,12 +101,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const store: Store = useMemo(() => ({
     demo, loading, user, ownerName: demo ? "Carlos" : (user?.email?.split("@")[0] ?? "Dueño"),
-    shop, services, staff, bookings, clients, days, closures, toast,
+    shop, services, staff, bookings, clients, days, closures, loyalty, toast,
     async createShop(name, slug) {
       if (demo || !user) return;
       const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
       const ref = doc(collection(db(), "shops"));
-      const data = { shopId: ref.id, ownerUid: user.uid, name: name.trim(), slug: clean, timezone: "Europe/Madrid", loyaltyStampsForReward: 10, loyaltyReward: "Corte gratis" };
+      const data = { shopId: ref.id, ownerUid: user.uid, name: name.trim(), slug: clean, timezone: "Europe/Madrid", loyaltyStampsForReward: 10, loyaltyReward: "Corte gratis", loyaltyAbsenceWeeks: 4 };
       await setDoc(ref, data);
       await setDoc(doc(db(), "openingHours", ref.id), { shopId: ref.id, days: defaultDays });
       setShop({ id: ref.id, ...data }); await refresh(ref.id);
@@ -104,7 +126,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toast("Reserva creada"); return true;
       }
       try {
-        const id = await createBooking({ shopId: shop.id, staffId: person.id, service, date: b.date, time: b.time, clientName: b.name, clientPhone: b.phone, source: "manual" });
+        const { id } = await createBooking({ shop, shopId: shop.id, staffId: person.id, service, date: b.date, time: b.time, clientName: b.name, clientPhone: b.phone, source: "manual" });
         await stubReminderProvider.schedule(shop.id, id, b.phone, `${b.date}T${b.time}:00`).catch(() => {});
         toast("Reserva creada"); await refresh(shop.id); return true;
       } catch { toast("Esa hora está ocupada"); return false; }
@@ -168,21 +190,90 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (demo) setClosures((c) => c.filter((x) => x.id !== id));
       else { await deleteDoc(doc(db(), "closures", id)); await refresh(shop.id); }
     },
-    async addStamp(name, phone) {
+    async addStamp(name, phone, force) {
+      if (!shop) return { message: "", stamps: 0, token: "" };
+      const goal = shop.loyaltyStampsForReward || 10;
+      if (demo) {
+        const cur = loyalty.find((l) => cleanPhone(l.phone ?? "") === cleanPhone(phone));
+        const stamps = (cur?.stamps ?? 0) + 1;
+        setLoyalty((prev) => cur ? prev.map((l) => l.id === cur.id ? { ...l, stamps } : l) : [...prev, { id: uid(), shopId: shop.id, phone, name, stamps }]);
+        return { message: stamps >= goal ? `¡Recompensa conseguida! ${shop.loyaltyReward}` : `${name || phone}: ${stamps}/${goal} sellos`, stamps, token: "demo", rewardReached: stamps >= goal };
+      }
+      const hash = await phoneHash(phone);
+      const refId = `${shop.id}_${hash}`;
+      const ref = doc(db(), "loyaltyCards", refId);
+      let stamps = 0; let duplicate = false;
+      await runTransaction(db(), async (tx) => {
+        const snap = await tx.get(ref);
+        const data = snap.exists() ? snap.data() : {};
+        // migrate legacy card keyed by raw phone
+        let legacyStamps = 0;
+        if (!snap.exists()) {
+          const legacy = await tx.get(doc(db(), "loyaltyCards", `${shop.id}_${cleanPhone(phone)}`));
+          if (legacy.exists()) legacyStamps = (legacy.data().stamps as number) ?? 0;
+        }
+        const last = data.lastStampAt as string | undefined;
+        if (!force && last && Date.now() - new Date(last).getTime() < 90_000) { duplicate = true; stamps = (data.stamps as number) ?? legacyStamps; return; }
+        stamps = ((data.stamps as number) ?? legacyStamps) + 1;
+        tx.set(ref, { shopId: shop.id, phoneHash: hash, name: name || (data.name as string) || "", stamps, lastStampAt: new Date().toISOString() }, { merge: true });
+      });
+      if (duplicate) return { message: "Ya se añadió un sello hace un momento. ¿Añadir otro?", stamps, token: "", duplicate: true };
+      await addDoc(collection(db(), "loyaltyStamps"), { shopId: shop.id, phoneHash: hash, type: "stamp", createdAt: serverTimestamp() });
+      const token = await ensurePublicCard(shop, name, phone, hash, refId, stamps);
+      await refresh(shop.id);
+      return { message: stamps >= goal ? `¡Recompensa conseguida! ${shop.loyaltyReward}` : `${name || phone}: ${stamps}/${goal} sellos`, stamps, token, rewardReached: stamps >= goal };
+    },
+    async redeemReward(name, phone) {
       if (!shop) return "";
-      if (demo) return `${name || phone}: sello añadido (demo)`;
-      const clean = phone.replace(/\D/g, "");
-      const ref = doc(db(), "loyaltyCards", `${shop.id}_${clean}`);
-      const snap = await getDoc(ref);
-      const stamps = (snap.exists() ? (snap.data().stamps as number) : 0) + 1;
-      await setDoc(ref, { shopId: shop.id, phone, name, stamps }, { merge: true });
-      await addDoc(collection(db(), "loyaltyStamps"), { shopId: shop.id, phone });
-      return stamps >= shop.loyaltyStampsForReward
-        ? `${name || phone}: ${stamps} sellos. Recompensa: ${shop.loyaltyReward}`
-        : `${name || phone}: ${stamps}/${shop.loyaltyStampsForReward} sellos`;
+      const goal = shop.loyaltyStampsForReward || 10;
+      if (demo) {
+        const cur = loyalty.find((l) => cleanPhone(l.phone ?? "") === cleanPhone(phone));
+        if (!cur || cur.stamps < goal) return "Aún no tiene sellos suficientes";
+        setLoyalty((prev) => prev.map((l) => l.id === cur.id ? { ...l, stamps: l.stamps - goal } : l));
+        return `Recompensa canjeada: ${shop.loyaltyReward}`;
+      }
+      const hash = await phoneHash(phone);
+      const refId = `${shop.id}_${hash}`;
+      const ref = doc(db(), "loyaltyCards", refId);
+      let stamps = -1;
+      await runTransaction(db(), async (tx) => {
+        const snap = await tx.get(ref);
+        const cur = snap.exists() ? ((snap.data().stamps as number) ?? 0) : 0;
+        if (cur < goal) return;
+        stamps = cur - goal;
+        tx.set(ref, { stamps, redemptions: ((snap.data()?.redemptions as number) ?? 0) + 1 }, { merge: true });
+      });
+      if (stamps < 0) return "Aún no tiene sellos suficientes";
+      await addDoc(collection(db(), "loyaltyStamps"), { shopId: shop.id, phoneHash: hash, type: "redeem", reward: shop.loyaltyReward, createdAt: serverTimestamp() });
+      await ensurePublicCard(shop, name, phone, hash, refId, stamps);
+      await refresh(shop.id);
+      return `Recompensa canjeada: ${shop.loyaltyReward}. Quedan ${stamps} sellos`;
+    },
+    async cardTokenFor(name, phone) {
+      if (!shop || demo) return "demo";
+      const hash = await phoneHash(phone);
+      const refId = `${shop.id}_${hash}`;
+      const snap = await getDoc(doc(db(), "loyaltyCards", refId));
+      const stamps = snap.exists() ? ((snap.data().stamps as number) ?? 0) : 0;
+      if (!snap.exists()) await setDoc(doc(db(), "loyaltyCards", refId), { shopId: shop.id, phoneHash: hash, name, stamps: 0 }, { merge: true });
+      const token = await ensurePublicCard(shop, name, phone, hash, refId, stamps);
+      await refresh(shop.id);
+      return token;
+    },
+    async sendAbsenceReminder(c) {
+      if (!shop) return;
+      if (demo) { toast(`Recordatorio registrado para ${c.name} (demo)`); return; }
+      const link = `${window.location.origin}/book/${shop.slug}`;
+      await addDoc(collection(db(), "reminders"), {
+        shopId: shop.id, phone: c.phone, sendAt: new Date().toISOString(), status: "pending", channel: "stub", type: "absence",
+        message: `Hola ${c.name}, ¡te echamos de menos en ${shop.name}! Reserva tu próxima cita aquí: ${link}`,
+      });
+      await updateDoc(doc(db(), "clients", c.id), { lastAbsenceReminderAt: new Date().toISOString() }).catch(() => {});
+      toast(`Recordatorio «Te echamos de menos» registrado para ${c.name}`);
+      await refresh(shop.id);
     },
     async logout() { if (!demo) await signOut(auth()); },
-  }), [demo, loading, user, shop, services, staff, bookings, clients, days, closures, toast, refresh]);
+  }), [demo, loading, user, shop, services, staff, bookings, clients, days, closures, loyalty, toast, refresh]);
 
   return <Ctx.Provider value={store}>{children}<Toasts items={toasts} /></Ctx.Provider>;
 }

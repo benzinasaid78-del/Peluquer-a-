@@ -34,6 +34,26 @@ service cloud.firestore {
                     && request.resource.data.clientPhone.size() < 20;
       allow read, update, delete: if shopOwner(resource.data.shopId);
     }
+
+    // Public loyalty card: readable only by its unguessable token (get, never list).
+    // Contains no phone number. Created by the booking transaction, updated by the owner.
+    match /publicCards/{token} {
+      allow get: if true;
+      allow list: if signedIn() && resource.data.shopId != null && shopOwner(resource.data.shopId);
+      allow create: if request.resource.data.keys().hasOnly(['shopId','shopSlug','shopName','clientName','clientRef','phoneHash','stamps','stampsForReward','reward'])
+                    && request.resource.data.stamps is int && request.resource.data.stamps >= 0;
+      allow update, delete: if shopOwner(resource.data.shopId);
+    }
+    // Loyalty balance keyed by shopId+phoneHash (no raw phone). Public booking may
+    // create/refresh name+hash only; stamps change only by the owner.
+    match /loyaltyCards/{id} {
+      allow get: if true;
+      allow create: if request.resource.data.keys().hasOnly(['shopId','phoneHash','name','stamps'])
+                    && request.resource.data.get('stamps', 0) == 0;
+      allow update: if shopOwner(resource.data.shopId)
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shopId','phoneHash','name']);
+    }
+
     // Private tenant data: owner only.
     match /{col}/{id} {
       allow read, write: if col in ['clients', 'loyaltyCards', 'loyaltyStamps', 'reminders']

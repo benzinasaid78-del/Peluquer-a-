@@ -129,7 +129,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           x.endAt.slice(11, 16) > b.time);
         if (clash) { toast("Esa hora está ocupada"); return false; }
         const endMin = Number(b.time.slice(0, 2)) * 60 + Number(b.time.slice(3)) + service.durationMin;
-        setBookings((prev) => [...prev, { id: uid(), shopId: shop.id, staffId: person.id, serviceId: service.id, serviceName: service.name, clientName: b.name, clientPhone: b.phone, startAt: `${b.date}T${b.time}:00`, endAt: `${b.date}T${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}:00`, status: "confirmed" as const, source: "manual" as const, priceEur: service.priceEur }].sort((x, y) => x.startAt.localeCompare(y.startAt)));
+        setBookings((prev) => [...prev, { id: uid(), shopId: shop.id, staffId: person.id, serviceId: service.id, serviceName: service.name, clientName: b.name, clientPhone: b.phone, startAt: `${b.date}T${b.time}:00`, endAt: `${b.date}T${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}:00`, status: "confirmed" as const, source: "manual" as const, priceEur: service.priceEur, createdAt: new Date().toISOString() }].sort((x, y) => x.startAt.localeCompare(y.startAt)));
         if (!clients.some((c) => c.phone === b.phone)) setClients((c) => [...c, { id: uid(), shopId: shop.id, name: b.name, phone: b.phone }]);
         toast("Reserva creada"); return true;
       }

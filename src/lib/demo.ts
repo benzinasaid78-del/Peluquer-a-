@@ -39,7 +39,9 @@ function end(start: string, min: number) {
 let n = 0;
 function bk(day: number, time: string, svc: number, staff: number, client: number, status: Booking["status"] = "confirmed"): Booking {
   const s = demoServices[svc]; const startAt = at(day, time);
-  return { id: `b${++n}`, shopId: "demo", staffId: demoStaff[staff].id, serviceId: s.id, serviceName: s.name, clientName: names[client % names.length], clientPhone: demoClients[client % names.length].phone, startAt, endAt: end(startAt, s.durationMin), status, source: client % 3 ? "public" : "manual", priceEur: s.priceEur };
+  // Demo request time: a few hours before the appointment, staggered so ordering by request is visible.
+  const createdAt = new Date(Date.parse(startAt) - (3 + (n % 5) * 7) * 3600_000).toISOString();
+  return { id: `b${++n}`, shopId: "demo", staffId: demoStaff[staff].id, serviceId: s.id, serviceName: s.name, clientName: names[client % names.length], clientPhone: demoClients[client % names.length].phone, startAt, endAt: end(startAt, s.durationMin), status, source: client % 3 ? "public" : "manual", priceEur: s.priceEur, createdAt };
 }
 export function demoBookings(): Booking[] {
   n = 0;

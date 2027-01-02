@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { BarChart3, Bell, CalendarDays, CalendarRange, ChevronDown, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Plus, Scissors, Search, Settings, Sparkles, Stamp, Users, UserRound, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { BarChart3, Bell, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Menu, Plus, Scissors, Search, Settings, Sparkles, Stamp, Users, UserRound, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Avatar, Badge, Button, Dropdown, IconButton, Input, MenuItem, Modal, Field, Select, cx } from "./ui";
 import { dateKey } from "@/lib/availability";
@@ -59,6 +59,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [newOpen, setNewOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const current = NAV.find((n) => n.href === pathname) ?? NAV[0];
@@ -68,6 +69,16 @@ export default function Shell({ children }: { children: ReactNode }) {
     ...s.services.filter((x) => x.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((x) => ({ label: x.name, sub: `${x.durationMin} min · ${x.priceEur} €`, href: "/dashboard/servicios" })),
     ...s.staff.filter((x) => x.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((x) => ({ label: x.name, sub: x.role ?? "", href: "/dashboard/empleados" })),
   ] : [];
+
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [menuOpen]);
 
   const navLink = (n: (typeof NAV)[number], compact = false) => {
     const active = pathname === n.href;
@@ -119,7 +130,11 @@ export default function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="md:pl-16 lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-line bg-surface/85 px-3 backdrop-blur-md sm:px-6">
+          <button onClick={() => setMenuOpen(true)} aria-label="Abrir menú" aria-expanded={menuOpen}
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-ink transition hover:bg-zinc-100 active:scale-95 md:hidden">
+            <Menu size={21} />
+          </button>
           <span className="lg:hidden"><Logo /></span>
           <div className="hidden min-w-0 lg:block">
             <p className="flex items-center gap-1.5 text-[13px] text-muted">{s.shop?.name} <span>/</span> <span className="font-medium text-ink">{current.label}</span></p>
@@ -144,26 +159,90 @@ export default function Shell({ children }: { children: ReactNode }) {
           </Dropdown>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1200px] px-4 pb-28 pt-6 sm:px-6 md:pb-10">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1200px] px-4 pb-24 pt-6 sm:px-6 md:pb-10">{children}</main>
       </div>
 
-      {/* Bottom nav mobile */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+      {/* Drawer móvil: todas las secciones */}
+      <div className={cx("fixed inset-0 z-40 md:hidden", menuOpen ? "pointer-events-auto" : "pointer-events-none")} aria-hidden={!menuOpen}>
+        <button aria-label="Cerrar menú" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}
+          className={cx("absolute inset-0 h-full w-full cursor-pointer bg-zinc-950/45 backdrop-blur-[2px] transition-opacity duration-300", menuOpen ? "opacity-100" : "opacity-0")} />
+        <aside role="dialog" aria-modal="true" aria-label="Menú principal"
+          className={cx("absolute inset-y-0 left-0 flex w-[84vw] max-w-[320px] flex-col bg-surface shadow-pop transition-transform duration-300 ease-out", menuOpen ? "translate-x-0" : "-translate-x-full")}>
+          <div className="flex items-start gap-3 border-b border-line px-5 pb-4 pt-[max(1.25rem,env(safe-area-inset-top))]">
+            <Avatar name={s.shop?.name ?? "Salón"} size={44} />
+            <div className="min-w-0 flex-1 pt-0.5">
+              <p className="truncate text-[15px] font-semibold leading-tight">{s.shop?.name ?? "Mi salón"}</p>
+              <p className="mt-0.5 truncate text-[13px] text-muted">{s.ownerName} · Propietario</p>
+              {s.shop?.slug && <p className="truncate text-xs text-muted">/book/{s.shop.slug}</p>}
+            </div>
+            <button onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" tabIndex={menuOpen ? 0 : -1}
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted transition hover:bg-zinc-100 hover:text-ink active:scale-95">
+              <X size={20} />
+            </button>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 py-3">
+            {[
+              { title: "Principal", items: [NAV[0], NAV[1], NAV[2]] },
+              { title: "Gestión", items: [NAV[3], NAV[4], NAV[5], NAV[6]] },
+              { title: "Negocio", items: [NAV[7], NAV[8]] },
+            ].map((group) => (
+              <div key={group.title} className="mb-4 last:mb-1">
+                <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{group.title}</p>
+                <div className="space-y-0.5">
+                  {group.items.map((n) => {
+                    const active = pathname === n.href;
+                    return (
+                      <Link key={n.href} href={n.href} tabIndex={menuOpen ? 0 : -1} aria-current={active ? "page" : undefined}
+                        className={cx("flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-[15px] transition active:scale-[0.99]",
+                          active ? "bg-zinc-900 font-medium text-white shadow-card" : "text-ink-2 hover:bg-zinc-100 hover:text-ink")}>
+                        <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", active ? "bg-white/10 text-teal-300" : "bg-zinc-100 text-muted")}>
+                          <n.icon size={18} />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                        {n.href.endsWith("reservas") && pending > 0 && (
+                          <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-semibold", active ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800")}>{pending}</span>
+                        )}
+                        <ChevronRight size={16} className={active ? "text-white/50" : "text-zinc-300"} />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          <div className="space-y-0.5 border-t border-line px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <button tabIndex={menuOpen ? 0 : -1} onClick={() => { setMenuOpen(false); router.push(`/book/${s.shop?.slug}`); }}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[15px] text-ink-2 transition hover:bg-zinc-100 hover:text-ink">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-muted"><Sparkles size={18} /></span>
+              Ver página pública
+            </button>
+            {!s.demo && (
+              <button tabIndex={menuOpen ? 0 : -1} onClick={() => { setMenuOpen(false); s.logout(); }}
+                className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[15px] text-red-600 transition hover:bg-red-50">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-500"><LogOut size={18} /></span>
+                Cerrar sesión
+              </button>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Bottom nav mobile: solo secciones principales */}
+      <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         <div className="grid grid-cols-5">
-          {[NAV[0], NAV[1], null, NAV[2], NAV[8]].map((n, i) => n === null ? (
-            <button key="new" onClick={() => setNewOpen(true)} aria-label="Nueva reserva" className="flex cursor-pointer flex-col items-center py-1.5">
-              <span className="-mt-4 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white shadow-pop transition active:scale-95"><Plus size={20} /></span>
+          {[NAV[0], NAV[1], null, NAV[2], NAV[8]].map((n) => n === null ? (
+            <button key="new" onClick={() => setNewOpen(true)} aria-label="Nueva reserva" className="flex min-h-14 cursor-pointer flex-col items-center justify-center py-1.5">
+              <span className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white shadow-pop transition active:scale-95"><Plus size={20} /></span>
               <span className="mt-0.5 text-[10px] font-medium text-muted">Nueva</span>
             </button>
           ) : (
-            <Link key={n.href} href={n.href} className={cx("flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition", pathname === n.href ? "text-accent" : "text-muted")}>
+            <Link key={n.href} href={n.href} aria-current={pathname === n.href ? "page" : undefined}
+              className={cx("relative flex min-h-14 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition", pathname === n.href ? "text-accent" : "text-muted")}>
+              {pathname === n.href && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-accent" />}
               <n.icon size={20} />{n.label}
             </Link>
-          ))}
-        </div>
-        <div className="flex justify-center gap-1 overflow-x-auto px-2 pb-1.5">
-          {[NAV[3], NAV[4], NAV[5], NAV[6], NAV[7]].map((n) => (
-            <Link key={n.href} href={n.href} className={cx("whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition", pathname === n.href ? "bg-ink text-white" : "bg-zinc-100 text-ink-2")}>{n.label}</Link>
           ))}
         </div>
       </nav>

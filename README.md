@@ -1,34 +1,39 @@
-# نظام الحجوزات وبطاقة الولاء — المرحلة 1
+# Sistema de reservas para peluquerías y salones
 
-## التشغيل من الهاتف
-1. **Firebase** (console.firebase.google.com)
-   - أنشئ مشروعاً جديداً.
-   - Authentication ← Sign-in method ← فعّل Email/Password.
-   - Firestore Database ← Create database ← منطقة أوروبية ← Production mode.
-   - Firestore ← Rules ← الصق محتوى `firestore.rules` ثم Publish.
-   - Project settings ← أضف تطبيق Web وانسخ القيم.
-2. **GitHub**: ارفع الملفات بنفس المسارات.
-3. **Vercel**: Add New Project ← اختر المستودع، وأضف المتغيرات الأربعة
-   الموجودة في `.env.example` ثم Deploy.
+Reservas online con enlace/QR por salón, agenda del dueño, prevención atómica de doble reserva,
+recordatorios (stub intercambiable) y tarjeta de fidelidad por sellos.
+Stack: Next.js (App Router) + TypeScript + Tailwind, Firebase Auth + Firestore, despliegue en Vercel.
 
-## ما يجب اختباره
-- إنشاء حساب، ثم إنشاء محل، وظهور رابطه.
-- إضافة خدمة وتعديلها وحذفها.
-- إضافة موظف.
-- حفظ أوقات العمل بفترتين، ثم تحديث الصفحة.
-- إدخال فترتين متداخلتين: يجب أن تظهر رسالة خطأ.
-- إضافة عطلة.
-- حساب ثانٍ لا يرى أي شيء من بيانات الأول، واسم المحل المكرر مرفوض.
+## Puesta en marcha (Benzina)
 
-## بنية Firestore
-| المجموعة | معرّف المستند | الحقول |
-|---|---|---|
-| shops | uid المالك | name, slug, timezone, minNoticeMinutes, cancelLimitHours |
-| slugs | الرابط | shopId (لمنع تكرار الروابط) |
-| services | تلقائي | name, priceCents, durationMin |
-| staff | تلقائي | name |
-| openingHours | uid المالك | days |
-| closures | تلقائي | from, to, reason |
+1. **Firebase**: crea un proyecto en https://console.firebase.google.com
+   - Authentication → activa **Email/Password**.
+   - Firestore Database → crea la base de datos (modo producción).
+   - Project settings → Your apps → Web (`</>`) → registra la app y copia la config.
+   - Firestore → Rules → pega el contenido de `firestore.rules` y publica.
+2. **Variables de entorno**: copia `.env.example` a `.env.local` y rellena los valores
+   `NEXT_PUBLIC_FIREBASE_*`. En Vercel: Project → Settings → Environment Variables, las mismas.
+3. **Local**: `npm install && npm run dev` → http://localhost:3000
+4. **Primer salón**: entra en `/login`, crea tu cuenta, crea el salón, añade servicios,
+   profesionales y horario en `/dashboard`. Tu página pública será `/book/<tu-enlace>`.
+5. **Vercel**: importa este repositorio de GitHub; cada push a `main` despliega.
 
-كل المستندات تحمل `shopId`. المجموعات bookings وclients وloyaltyCards
-وloyaltyStamps وreminders تُضاف في مراحلها، وهي مغلقة حالياً.
+## Cómo funciona la doble reserva
+
+Cada reserva crea, en una única transacción de Firestore, el documento `bookings` y un
+`slotLock` por cada tramo de 15 minutos (`slotLocks/<shop>_<staff>_<fecha>T<hora>`).
+Si dos clientes piden la misma hora a la vez, solo una transacción gana; la otra recibe
+«Esa hora acaba de ocuparse». Los `slotLocks` no contienen datos del cliente, por eso la
+página pública puede leerlos para calcular horas libres sin ver reservas ajenas.
+
+## Datos (Firestore)
+
+`shops, staff, services, openingHours, closures, clients, bookings, slotLocks,
+loyaltyCards, loyaltyStamps, reminders` — cada documento lleva `shopId` (aislamiento por salón).
+Solo se guardan nombre y teléfono del cliente.
+
+## Pendiente / siguiente fase
+
+- Envío real de recordatorios (WhatsApp/SMS) sustituyendo `src/lib/reminders.ts`.
+- QR imprimible del enlace de reservas y aviso de ausencia para fidelidad.
+- Informes simples y suscripción mensual.

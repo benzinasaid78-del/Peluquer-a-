@@ -1,13 +1,14 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
-import { ArrowLeft, ArrowRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Phone, Scissors, ShieldCheck, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, Brush, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Hand, MapPin, Palette, Phone, Scissors, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
 import { createBooking } from "@/lib/booking";
 import { freeSlots, dateKey } from "@/lib/availability";
 import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
 import { Avatar, Button, Card, Field, Input, Skeleton, cx } from "@/components/ui";
 import { QrBox } from "@/components/qr";
+import { BARBER_HERO } from "@/lib/hero-image";
 import Link from "next/link";
 import type { Closure, OpeningHours, Service, Shop, SlotLock, Staff } from "@/lib/types";
 
@@ -21,6 +22,17 @@ const REVIEWS = [
   { name: "Rubén Aguilar", text: "El recordatorio por WhatsApp me salvó de olvidar la cita.", stars: 4 },
 ];
 const STEPS = ["Servicio", "Profesional", "Fecha y hora", "Tus datos"];
+function serviceIcon(svc: Service) {
+  const t = `${svc.name} ${svc.category ?? ""}`.toLowerCase();
+  if (/barba|afeit/.test(t)) return (
+    <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden><path d="M12 21c-4.4 0-8-3.6-8-8V7c1.7 1.5 3.7 2.2 5.7 2.1C9 7.6 10.4 7 12 7s3 .6 4.3 2.1C18.3 9.2 20.3 8.5 22 7v6c0 4.4-3.6 8-8 8Zm-4.5-9.5c.8.9 2.2 1.4 4.5 1.4s3.7-.5 4.5-1.4c-.9 2.7-2.4 4.5-4.5 4.5s-3.6-1.8-4.5-4.5Z" transform="translate(-1 0) scale(.92)"/></svg>
+  );
+  if (/color|tinte|mecha|balayage/.test(t)) return <Palette size={28} />;
+  if (/uña|manicura|pedicura/.test(t)) return <Hand size={28} />;
+  if (/facial|piel|estética|estetica|tratamiento/.test(t)) return <Sparkles size={28} />;
+  if (/peinado|brushing|alisado/.test(t)) return <Brush size={28} />;
+  return <Scissors size={28} />;
+}
 
 export default function BookPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -88,23 +100,27 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
   return (
     <main className="min-h-dvh bg-canvas pb-16">
       <div className="relative overflow-hidden bg-ink text-white">
-        <div className="absolute inset-0 opacity-[.14]" style={{ backgroundImage: "radial-gradient(circle at 20% 20%, #2dd4bf 0, transparent 42%), radial-gradient(circle at 85% 10%, #f59e0b 0, transparent 36%)" }} />
-        <div className="relative mx-auto max-w-3xl px-5 pb-10 pt-8 sm:pt-12">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur"><Scissors size={26} /></span>
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">{shop.name}</h1>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={BARBER_HERO} alt="" className="absolute inset-0 h-full w-full object-cover object-[72%_center]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/10" />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
+        <div className="relative mx-auto max-w-3xl px-5 pb-16 pt-8 sm:pt-12">
+          <span className="flex h-16 w-16 items-center justify-center rounded-[1.35rem] bg-white/10 shadow-lg ring-1 ring-white/25 backdrop-blur-md"><Scissors size={30} /></span>
+          <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight drop-shadow sm:text-5xl">{shop.name}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-300">
             {shop.address && <span className="flex items-center gap-1.5"><MapPin size={15} /> {shop.address}</span>}
             {shop.phone && <span className="flex items-center gap-1.5"><Phone size={15} /> {shop.phone}</span>}
-            <span className="flex items-center gap-1.5"><Star size={15} className="fill-amber-400 text-amber-400" /> 4,9 · 212 reseñas</span>
+            <span className="flex items-center gap-1.5 text-base"><Star size={18} className="fill-amber-400 text-amber-400" /> 4,9 · 212 reseñas</span>
           </p>
-          <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-zinc-300">Reserva tu cita en menos de un minuto, sin registro y sin llamadas. Te avisamos antes de tu hora.</p>
+          <p className="mt-3 max-w-md text-base leading-relaxed text-zinc-100">Reserva tu cita en menos de un minuto, sin registro y sin llamadas. Te avisamos antes de tu hora.</p>
           {demo && <span className="mt-4 inline-block rounded-full bg-amber-400/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30">Página de demostración</span>}
         </div>
+        <svg className="absolute -bottom-1 left-0 h-8 w-full text-[#d4a24a]" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden><path d="M0 45 C 360 5, 1080 60, 1440 18 L1440 60 L0 60 Z" fill="currentColor" opacity=".9"/></svg>
       </div>
 
       <div className="mx-auto max-w-3xl px-4 sm:px-5">
         {done ? (
-          <Card className="anim-rise -mt-6 p-8 text-center">
+          <Card className="anim-rise relative z-10 -mt-10 rounded-[1.75rem] p-8 text-center shadow-xl">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent-soft text-accent"><CalendarCheck2 size={30} /></span>
             <h2 className="mt-4 text-2xl font-semibold tracking-tight">¡Reserva confirmada!</h2>
             <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted">{name}, te esperamos el <b className="text-ink">{new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</b> a las <b className="text-ink">{time}</b> para {service?.name?.toLowerCase()} con {staffName === "Cualquiera" ? "nuestro equipo" : staffName}.</p>
@@ -125,13 +141,13 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
             <Button variant="secondary" className="mt-5" onClick={() => { setDone(false); setStep(0); setTime(""); }}>Hacer otra reserva</Button>
           </Card>
         ) : (
-          <Card className="anim-rise -mt-6 overflow-hidden">
-            <div className="border-b border-line px-5 py-4">
+          <Card className="anim-rise relative z-10 -mt-10 overflow-hidden rounded-[1.75rem] shadow-xl">
+            <div className="px-5 pb-2 pt-6 sm:px-7">
               <ol className="flex items-center gap-1 sm:gap-2">
                 {STEPS.map((label, i) => (
                   <li key={label} className="flex flex-1 items-center gap-1 sm:gap-2">
                     <button onClick={() => i < step && setStep(i)} className={cx("flex shrink-0 items-center gap-2", i < step && "cursor-pointer")}>
-                      <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition", i < step ? "bg-accent text-white" : i === step ? "bg-ink text-white" : "bg-zinc-100 text-muted")}>{i < step ? <Check size={14} /> : i + 1}</span>
+                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-full text-base font-semibold transition", i < step ? "bg-accent text-white" : i === step ? "bg-ink text-white" : "bg-zinc-100 text-muted")}>{i < step ? <Check size={18} /> : i + 1}</span>
                       <span className={cx("hidden text-[13px] font-medium sm:block", i === step ? "text-ink" : "text-muted")}>{label}</span>
                     </button>
                     {i < STEPS.length - 1 && <span className={cx("h-px flex-1", i < step ? "bg-accent" : "bg-line")} />}
@@ -140,15 +156,16 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
               </ol>
             </div>
 
-            <div className="px-5 py-5">
+            <div className="px-5 py-5 sm:px-7 sm:py-6">
               {step === 0 && (
-                <div className="anim-rise space-y-2">
-                  <h2 className="mb-3 text-lg font-semibold tracking-tight">Elige un servicio</h2>
+                <div className="anim-rise space-y-3">
+                  <h2 className="mb-4 text-2xl font-semibold tracking-tight">Elige un servicio</h2>
                   {services.map((svc) => (
-                    <button key={svc.id} onClick={() => { setServiceId(svc.id); setTime(""); }} className={cx("flex w-full cursor-pointer items-center gap-3 rounded-xl border p-4 text-left transition hover:border-zinc-300 hover:shadow-card", serviceId === svc.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line bg-surface")}>
-                      <span className="min-w-0 flex-1"><span className="block font-medium">{svc.name}</span><span className="mt-0.5 flex items-center gap-1 text-[13px] text-muted"><Clock3 size={13} /> {svc.durationMin} min{svc.category ? ` · ${svc.category}` : ""}</span></span>
-                      <span className="text-lg font-semibold tracking-tight">{svc.priceEur} €</span>
-                      <span className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", serviceId === svc.id ? "border-accent bg-accent text-white" : "border-zinc-300 text-transparent")}><Check size={12} /></span>
+                    <button key={svc.id} onClick={() => { setServiceId(svc.id); setTime(""); }} className={cx("flex w-full cursor-pointer items-center gap-3 rounded-3xl border-2 p-4 text-left transition hover:shadow-card sm:gap-4 sm:p-5", serviceId === svc.id ? "border-[#2f7d6b] bg-[#eef7f3]" : "border-line bg-surface hover:border-zinc-300")}>
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#f3ead9] text-ink">{serviceIcon(svc)}</span>
+                      <span className="min-w-0 flex-1"><span className="block text-lg font-medium leading-snug sm:text-xl">{svc.name}</span><span className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Clock3 size={15} /> {svc.durationMin} min{svc.category ? ` · ${svc.category}` : ""}</span></span>
+                      <span className="shrink-0 text-2xl font-semibold tracking-tight">{svc.priceEur} €</span>
+                      <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition", serviceId === svc.id ? "border-[#2f7d6b] bg-[#2f7d6b] text-white" : "border-zinc-300 text-transparent")}><Check size={18} /></span>
                     </button>
                   ))}
                   {services.length === 0 && <p className="py-8 text-center text-sm text-muted">Este salón aún no ha publicado servicios.</p>}
@@ -157,14 +174,14 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
 
               {step === 1 && (
                 <div className="anim-rise">
-                  <h2 className="mb-3 text-lg font-semibold tracking-tight">¿Con quién?</h2>
+                  <h2 className="mb-4 text-2xl font-semibold tracking-tight">¿Con quién?</h2>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <button onClick={() => { setStaffId("any"); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === "any" ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line")}>
+                    <button onClick={() => { setStaffId("any"); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === "any" ? "border-[#2f7d6b] bg-[#eef7f3]" : "border-line")}>
                       <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-900 text-white"><Scissors size={20} /></span>
                       <span className="mt-2 block text-sm font-medium">Cualquiera</span><span className="text-xs text-muted">Primera hora libre</span>
                     </button>
                     {staff.map((person) => (
-                      <button key={person.id} onClick={() => { setStaffId(person.id); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === person.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line")}>
+                      <button key={person.id} onClick={() => { setStaffId(person.id); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === person.id ? "border-[#2f7d6b] bg-[#eef7f3]" : "border-line")}>
                         <span className="flex justify-center"><Avatar name={person.name} size={48} /></span>
                         <span className="mt-2 block text-sm font-medium">{person.name}</span><span className="text-xs text-muted">{person.role ?? "Profesional"}</span>
                       </button>
@@ -195,7 +212,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
                   {slots.length === 0 ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">Sin horas libres este día. Prueba con otro día o profesional.</p> : (
                     <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
                       {slots.map(({ t }) => (
-                        <button key={t} onClick={() => setTime(t)} className={cx("cursor-pointer rounded-lg border py-2.5 text-sm font-medium tabular-nums transition active:scale-95", time === t ? "border-accent bg-accent text-white shadow-card" : "border-line bg-surface hover:border-zinc-300 hover:bg-zinc-50")}>{t}</button>
+                        <button key={t} onClick={() => setTime(t)} className={cx("cursor-pointer rounded-lg border py-2.5 text-sm font-medium tabular-nums transition active:scale-95", time === t ? "border-[#2f7d6b] bg-[#2f7d6b] text-white shadow-card" : "border-line bg-surface hover:border-zinc-300 hover:bg-zinc-50")}>{t}</button>
                       ))}
                     </div>
                   )}
@@ -204,7 +221,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
 
               {step === 3 && (
                 <div className="anim-rise">
-                  <h2 className="mb-3 text-lg font-semibold tracking-tight">Tus datos</h2>
+                  <h2 className="mb-4 text-2xl font-semibold tracking-tight">Tus datos</h2>
                   <div className="mb-4 rounded-xl border border-line bg-canvas p-4 text-sm">
                     <p className="font-medium">{service?.name} · {service?.priceEur} €</p>
                     <p className="mt-0.5 capitalize text-muted">{new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })} a las {time} · {staffName}</p>
@@ -221,9 +238,9 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
               <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-4">
                 {step > 0 ? <Button variant="ghost" onClick={() => setStep(step - 1)}><ArrowLeft size={16} /> Atrás</Button> : <span className="flex items-center gap-1.5 text-[13px] text-muted"><ShieldCheck size={15} className="text-accent" /> Sin registro</span>}
                 {step < 3 ? (
-                  <Button disabled={(step === 0 && !serviceId) || (step === 2 && !time)} onClick={() => setStep(step + 1)}>Continuar <ArrowRight size={16} /></Button>
+                  <Button className="rounded-2xl bg-ink px-8 py-3.5 text-base hover:bg-zinc-800" disabled={(step === 0 && !serviceId) || (step === 2 && !time)} onClick={() => setStep(step + 1)}>Continuar <ArrowRight size={18} /></Button>
                 ) : (
-                  <Button variant="accent" disabled={busy || !name.trim() || phone.trim().length < 6} onClick={submit}>{busy ? "Reservando…" : "Confirmar reserva"}</Button>
+                  <Button className="rounded-2xl bg-ink px-8 py-3.5 text-base hover:bg-zinc-800" disabled={busy || !name.trim() || phone.trim().length < 6} onClick={submit}>{busy ? "Reservando…" : "Confirmar reserva"}</Button>
                 )}
               </div>
             </div>
@@ -231,13 +248,16 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
         )}
 
         <section className="mt-10">
-          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Star size={18} className="fill-amber-400 text-amber-400" /> Lo que dicen nuestros clientes</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Star size={24} className="fill-amber-400 text-amber-400" /> Lo que dicen nuestros clientes</h2>
+          <div className="mt-4 grid gap-3">
             {REVIEWS.map((r) => (
-              <Card key={r.name} className="p-4">
-                <span className="flex gap-0.5">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={14} className={i < r.stars ? "fill-amber-400 text-amber-400" : "text-zinc-300"} />)}</span>
-                <p className="mt-2 text-sm leading-relaxed text-ink-2">“{r.text}”</p>
-                <p className="mt-3 flex items-center gap-2 text-[13px] font-medium"><Avatar name={r.name} size={24} /> {r.name}</p>
+              <Card key={r.name} className="flex items-center gap-4 rounded-3xl p-5">
+                <span className="min-w-0 flex-1">
+                  <span className="flex gap-1">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={18} className={i < r.stars ? "fill-amber-400 text-amber-400" : "text-zinc-300"} />)}</span>
+                  <span className="mt-2 block text-base italic leading-relaxed text-ink-2">“{r.text}”</span>
+                  <span className="mt-2 block text-sm font-medium">{r.name}</span>
+                </span>
+                <Avatar name={r.name} size={72} />
               </Card>
             ))}
           </div>

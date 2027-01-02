@@ -24,6 +24,17 @@ export function freeSlots(date: string, hours: DayHours | undefined, closures: C
   }
   return out;
 }
+/** Every start time in opening hours with its availability, for display:
+ *  booked/break/past slots stay visible but unavailable. */
+export function daySlots(date: string, hours: DayHours | undefined, closures: Closure[], locks: SlotLock[], staffId: string, durationMin: number): { t: string; free: boolean }[] {
+  if (!hours || hours.closed) return [];
+  if (closures.some((c) => c.date === date)) return [];
+  const free = new Set(freeSlots(date, hours, closures, locks, staffId, durationMin));
+  const open = toMinutes(hours.open), close = toMinutes(hours.close);
+  const out: { t: string; free: boolean }[] = [];
+  for (let s = open; s + durationMin <= close; s += SLOT_MIN) out.push({ t: fmt(s), free: free.has(fmt(s)) });
+  return out;
+}
 export function lockIds(shopId: string, staffId: string, date: string, startHHMM: string, durationMin: number): { id: string; startAt: string; endAt: string }[] {
   const start = toMinutes(startHHMM); const out = [];
   for (let s = start; s < start + durationMin; s += SLOT_MIN) {

@@ -4,7 +4,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, Brush, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Hand, MapPin, Palette, Phone, Scissors, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
 import { createBooking } from "@/lib/booking";
-import { freeSlots, dateKey } from "@/lib/availability";
+import { daySlots, dateKey } from "@/lib/availability";
 import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
 import { Avatar, Button, Card, Field, Input, Skeleton, cx } from "@/components/ui";
 import { QrBox } from "@/components/qr";
@@ -70,9 +70,13 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     if (!service || !hours) return [];
     const day = hours.days.find((d) => d.day === new Date(date + "T12:00:00").getDay());
     const people = staffId === "any" ? staff : staff.filter((s) => s.id === staffId);
-    const map = new Map<string, string>();
-    for (const p of people) for (const t of freeSlots(date, day, closures, locks, p.id, service.durationMin)) if (!map.has(t)) map.set(t, p.id);
-    return [...map.entries()].sort().map(([t, pid]) => ({ t, pid }));
+    const map = new Map<string, { pid: string; free: boolean }>();
+    for (const p of people) for (const s of daySlots(date, day, closures, locks, p.id, service.durationMin)) {
+      const cur = map.get(s.t);
+      if (!cur) map.set(s.t, { pid: p.id, free: s.free });
+      else if (s.free && !cur.free) map.set(s.t, { pid: p.id, free: true });
+    }
+    return [...map.entries()].sort().map(([t, v]) => ({ t, pid: v.pid, free: v.free }));
   }, [service, hours, date, staffId, staff, closures, locks]);
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {
@@ -82,7 +86,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
 
   async function submit() {
     if (!shop || !service || !time || !name.trim() || phone.trim().length < 6) { setMsg("Completa tu nombre y teléfono."); return; }
-    const chosen = slots.find((s) => s.t === time); if (!chosen) return;
+    const chosen = slots.find((s) => s.t === time && s.free); if (!chosen) return;
     setBusy(true); setMsg("");
     try {
       if (!demo) { const r = await createBooking({ shop, shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" }); setCardToken(r.cardToken); }
@@ -208,13 +212,22 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
                       </button>
                     ))}
                   </div>
-                  <h3 className="mb-2 mt-5 text-sm font-semibold">Horas libres · {new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h3>
-                  {slots.length === 0 ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">Sin horas libres este día. Prueba con otro día o profesional.</p> : (
-                    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-                      {slots.map(({ t }) => (
-                        <button key={t} onClick={() => setTime(t)} className={cx("cursor-pointer rounded-lg border py-2.5 text-sm font-medium tabular-nums transition active:scale-95", time === t ? "border-[#2f7d6b] bg-[#2f7d6b] text-white shadow-card" : "border-line bg-surface hover:border-zinc-300 hover:bg-zinc-50")}>{t}</button>
-                      ))}
-                    </div>
+                  <div className="mb-2 mt-5 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Horarios · {new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h3>
+                    <span className="flex items-center gap-3 text-[11px] text-muted">
+                      <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm border border-line bg-surface" /> Libre</span>
+                      <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm border border-zinc-200 bg-zinc-100" /> Ocupado</span>
+                    </span>
+                  </div>
+                  {slots.length === 0 ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">El salón no abre este día. Prueba con otro día.</p> : (
+                    <>
+                      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                        {slots.map(({ t, free }) => (
+                          <button key={t} disabled={!free} aria-disabled={!free} title={free ? undefined : "Ocupado"} onClick={() => free && setTime(t)} className={cx("rounded-lg border py-2.5 text-sm font-medium tabular-nums transition", !free ? "cursor-not-allowed border-zinc-100 bg-zinc-50 text-zinc-300 line-through decoration-zinc-300" : time === t ? "cursor-pointer border-[#2f7d6b] bg-[#2f7d6b] text-white shadow-card active:scale-95" : "cursor-pointer border-line bg-surface hover:border-zinc-300 hover:bg-zinc-50 active:scale-95")}>{t}</button>
+                        ))}
+                      </div>
+                      {!slots.some((s) => s.free) && <p className="mt-3 text-center text-sm text-muted">Sin horas libres este día. Prueba con otro día o profesional.</p>}
+                    </>
                   )}
                 </div>
               )}

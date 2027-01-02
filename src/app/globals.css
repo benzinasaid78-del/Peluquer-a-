@@ -1,2 +1,20 @@
 @import "tailwindcss";
-body { font-family: system-ui, sans-serif; }
+@theme {
+  --font-sans: var(--font-inter), ui-sans-system, system-ui, sans-serif;
+  --color-ink: #18181b; --color-ink-2: #3f3f46; --color-muted: #71717a;
+  --color-line: #e4e4e7; --color-surface: #ffffff; --color-canvas: #fafafa;
+  --color-accent: #0f766e; --color-accent-soft: #f0fdfa;
+  --shadow-card: 0 1px 2px rgb(0 0 0/.04), 0 1px 3px rgb(0 0 0/.03);
+  --shadow-pop: 0 12px 32px -12px rgb(0 0 0/.18), 0 2px 8px rgb(0 0 0/.06);
+}
+body{background:var(--color-canvas);color:var(--color-ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+::selection{background:#99f6e4} *{scrollbar-width:thin;scrollbar-color:#d4d4d8 transparent}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.anim-rise{animation:rise .35s cubic-bezier(.21,1.02,.73,1) both}
+.anim-fade{animation:fade .2s ease both}
+.anim-slide{animation:slide-in .3s cubic-bezier(.21,1.02,.73,1) both}
+.anim-toast{animation:toast-in .25s ease both}
+input[type=date],input[type=time]{color-scheme:light}

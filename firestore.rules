@@ -1,50 +1,49 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // One shop per owner: shopId is the owner's Auth uid.
-    function isOwner(shopId) {
-      return request.auth != null && request.auth.uid == shopId;
+    function signedIn() { return request.auth != null; }
+    function shopOwner(shopId) {
+      return signedIn() && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
     }
-    function ownsExisting() { return isOwner(resource.data.shopId); }
-    function ownsIncoming() { return isOwner(request.resource.data.shopId); }
-
+    // Shops: public read (booking page), owner writes own shop only.
     match /shops/{shopId} {
-      allow get: if isOwner(shopId);
-      allow create: if isOwner(shopId) && ownsIncoming()
-        && getAfter(/databases/$(database)/documents/slugs/$(request.resource.data.slug)).data.shopId == shopId;
-      allow update: if isOwner(shopId) && ownsIncoming()
-        && request.resource.data.slug == resource.data.slug;
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.shopId == shopId;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
-
-    // Reserves the public URL. No update or delete, so a slug cannot be taken over.
-    match /slugs/{slug} {
-      allow get: if request.auth != null;
-      allow create: if ownsIncoming()
-        && getAfter(/databases/$(database)/documents/shops/$(request.auth.uid)).data.slug == slug;
+    // Public catalogue: read by anyone, written only by the shop owner.
+    match /{col}/{id} {
+      allow read: if col in ['services', 'staff', 'openingHours', 'closures', 'slotLocks'];
+      allow create, update, delete: if col in ['services', 'staff', 'openingHours', 'closures']
+                    && shopOwner(request.resource.data.shopId);
+      allow delete: if col == 'slotLocks' && shopOwner(resource.data.shopId);
     }
-
-    match /openingHours/{shopId} {
-      allow get: if isOwner(shopId);
-      allow create, update: if isOwner(shopId) && ownsIncoming();
+    // Slot locks: anyone may create (inside the booking transaction); no client data inside.
+    match /slotLocks/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['shopId','staffId','startAt','endAt','bookingId']);
     }
-
-    match /staff/{id} {
-      allow read, delete: if ownsExisting();
-      allow create: if ownsIncoming();
-      allow update: if ownsExisting() && ownsIncoming();
+    // Bookings: public may create a confirmed booking; only the owner reads/manages them.
+    match /bookings/{id} {
+      allow create: if request.resource.data.status == 'confirmed'
+                    && request.resource.data.clientName is string
+                    && request.resource.data.clientName.size() > 0
+                    && request.resource.data.clientName.size() < 80
+                    && request.resource.data.clientPhone is string
+                    && request.resource.data.clientPhone.size() >= 6
+                    && request.resource.data.clientPhone.size() < 20;
+      allow read, update, delete: if shopOwner(resource.data.shopId);
     }
-    match /services/{id} {
-      allow read, delete: if ownsExisting();
-      allow create: if ownsIncoming();
-      allow update: if ownsExisting() && ownsIncoming();
+    // Private tenant data: owner only.
+    match /{col}/{id} {
+      allow read, write: if col in ['clients', 'loyaltyCards', 'loyaltyStamps', 'reminders']
+                    && shopOwner(resource.data.shopId);
+      allow create: if col in ['clients', 'loyaltyCards', 'loyaltyStamps', 'reminders']
+                    && shopOwner(request.resource.data.shopId);
     }
-    match /closures/{id} {
-      allow read, delete: if ownsExisting();
-      allow create: if ownsIncoming();
-      allow update: if ownsExisting() && ownsIncoming();
+    // Clients may be upserted by the public booking transaction (name+phone only).
+    match /clients/{id} {
+      allow create, update: if request.resource.data.keys().hasOnly(['shopId','name','phone']);
     }
-
-    // Everything else (bookings, clients, loyalty, reminders) stays closed
-    // until its phase. Public visitors never read Firestore directly.
   }
 }

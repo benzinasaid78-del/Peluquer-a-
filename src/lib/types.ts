@@ -1,44 +1,13 @@
-export interface Shop {
-  shopId: string;
-  name: string;
-  slug: string;
-  timezone: "Europe/Madrid";
-  minNoticeMinutes: number;
-  cancelLimitHours: number;
-}
-
-export interface Service {
-  shopId: string;
-  name: string;
-  priceCents: number;
-  durationMin: number;
-}
-
-export interface Staff {
-  shopId: string;
-  name: string;
-}
-
-/** Local wall-clock times "HH:mm". Gaps between intervals are breaks. */
-export interface Interval {
-  start: string;
-  end: string;
-}
-
-/** Keys "1" (Monday) to "7" (Sunday). An empty list means closed. */
-export type WeekHours = Record<string, Interval[]>;
-
-export interface OpeningHours {
-  shopId: string;
-  days: WeekHours;
-}
-
-/** Calendar dates "YYYY-MM-DD", both inclusive. */
-export interface Closure {
-  shopId: string;
-  from: string;
-  to: string;
-  reason: string;
-}
-
-export type WithId<T> = T & { id: string };
+export interface Shop { id: string; shopId: string; ownerUid: string; name: string; slug: string; phone?: string; address?: string; timezone: string; loyaltyStampsForReward: number; loyaltyReward: string; createdAt?: unknown; }
+export interface Staff { id: string; shopId: string; name: string; active: boolean; }
+export interface Service { id: string; shopId: string; name: string; durationMin: number; priceEur: number; active: boolean; }
+export interface DayHours { day: number; open: string; close: string; breakStart?: string; breakEnd?: string; closed: boolean; }
+export interface OpeningHours { id: string; shopId: string; days: DayHours[]; }
+export interface Closure { id: string; shopId: string; date: string; reason?: string; }
+export interface Client { id: string; shopId: string; name: string; phone: string; }
+export type BookingStatus = "confirmed" | "cancelled" | "no_show" | "done";
+export interface Booking { id: string; shopId: string; staffId: string; serviceId: string; serviceName: string; clientName: string; clientPhone: string; startAt: string; endAt: string; status: BookingStatus; source: "public" | "manual"; createdAt?: unknown; }
+export interface SlotLock { id: string; shopId: string; staffId: string; startAt: string; endAt: string; bookingId: string; }
+export interface LoyaltyCard { id: string; shopId: string; phone: string; name: string; stamps: number; }
+export interface LoyaltyStamp { id: string; shopId: string; phone: string; createdAt?: unknown; }
+export interface Reminder { id: string; shopId: string; bookingId: string; phone: string; sendAt: string; status: "pending" | "sent" | "failed"; channel: string; }

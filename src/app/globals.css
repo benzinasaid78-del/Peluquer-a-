@@ -8,7 +8,7 @@
   --shadow-card: 0 1px 2px rgb(0 0 0/.04), 0 1px 3px rgb(0 0 0/.03);
   --shadow-pop: 0 12px 32px -12px rgb(0 0 0/.18), 0 2px 8px rgb(0 0 0/.06);
 }
-body{background:var(--color-canvas);color:var(--color-ink);font-family:var(--font-sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html,body{overflow-x:clip;max-width:100%} img,svg,video{max-width:100%} body{background:var(--color-canvas);color:var(--color-ink);font-family:var(--font-sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 button,input,select,textarea{font:inherit}
 h1,h2,h3{letter-spacing:-.01em}
 ::selection{background:#99f6e4} *{scrollbar-width:thin;scrollbar-color:#d4d4d8 transparent}

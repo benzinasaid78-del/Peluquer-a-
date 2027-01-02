@@ -96,6 +96,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             <MenuItem onClick={() => router.push("/dashboard/configuracion")}><Settings size={15} /> Configuración del negocio</MenuItem>
           </Dropdown>
         </div>
+        <div className="px-3 pb-1"><Button onClick={() => setNewOpen(true)} className="w-full"><Plus size={16} /> Nueva reserva</Button></div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">{NAV.map((n) => navLink(n))}</nav>
         <div className="space-y-0.5 border-t border-line px-3 py-3">
           <Link href="/dashboard/configuracion" className="flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-sm text-ink-2 transition hover:bg-zinc-100"><CreditCard size={17} className="text-muted" /> Suscripción <Badge tone="teal">Pro</Badge></Link>
@@ -111,6 +112,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       {/* Sidebar tablet */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-16 flex-col items-center border-r border-line bg-surface py-3 md:flex lg:hidden">
         <span className="mb-4 flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white"><Scissors size={16} /></span>
+        <button onClick={() => setNewOpen(true)} aria-label="Nueva reserva" title="Nueva reserva" className="mb-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-ink text-white shadow-card transition active:scale-95"><Plus size={18} /></button>
         <nav className="flex flex-1 flex-col gap-1">{NAV.map((n) => navLink(n, true))}</nav>
         <Avatar name={s.ownerName} size={30} />
       </aside>
@@ -134,7 +136,6 @@ export default function Shell({ children }: { children: ReactNode }) {
               {pending > 0 && <Button variant="secondary" className="mt-2 w-full" onClick={() => router.push("/dashboard/reservas")}>Ver reservas</Button>}
             </div>
           </Dropdown>
-          <Button onClick={() => setNewOpen(true)} className="hidden sm:inline-flex"><Plus size={16} /> Nueva reserva</Button>
           <Dropdown trigger={<span className="flex items-center gap-1 rounded-full p-0.5 transition hover:bg-zinc-100"><Avatar name={s.ownerName} size={30} /><ChevronDown size={14} className="text-muted" /></span>}>
             <div className="px-2.5 py-2"><p className="text-sm font-medium">{s.ownerName}</p><p className="text-xs text-muted">{s.demo ? "Cuenta demo" : s.user?.email}</p></div>
             <MenuItem onClick={() => router.push("/dashboard/configuracion")}><Settings size={15} /> Configuración</MenuItem>
@@ -142,7 +143,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </Dropdown>
         </header>
 
-        <main className="mx-auto w-full max-w-[1200px] px-4 pb-28 pt-6 sm:px-6 md:pb-10">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1200px] px-4 pb-28 pt-6 sm:px-6 md:pb-10">{children}</main>
       </div>
 
       {/* Bottom nav mobile */}

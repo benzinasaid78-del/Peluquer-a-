@@ -39,9 +39,9 @@ export default function Configuracion() {
   return (
     <div className="anim-rise">
       <PageHead title="Configuración" sub="Todo lo de tu salón, en un solo sitio." />
-      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-        <Card className="h-fit p-2">
-          <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <Card className="h-fit min-w-0 max-w-full overflow-hidden p-2">
+          <nav className="flex max-w-full gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
             {SECTIONS.map((x) => (
               <button key={x.id} onClick={() => setSection(x.id)} className={cx("flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition", section === x.id ? "bg-zinc-900 font-medium text-white shadow-card" : "text-ink-2 hover:bg-zinc-100")}>
                 <x.icon size={16} className={section === x.id ? "text-teal-300" : "text-muted"} />{x.label}

@@ -19,15 +19,15 @@ export function IconButton({ label, className, ...props }: ButtonHTMLAttributes<
   return <button {...props} aria-label={label} title={label} className={cx("inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-zinc-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer", className)} />;
 }
 
-const fieldCls = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-zinc-400 shadow-card transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50";
+const fieldCls = "w-full max-w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-zinc-400 shadow-card transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50";
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) { return <input {...props} className={cx(fieldCls, props.className)} />; }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) { return <select {...props} className={cx(fieldCls, "appearance-none pr-8 bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2214%22 height=%2214%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2371717a%22 stroke-width=%222%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-no-repeat bg-[center_right_10px] cursor-pointer", props.className)} />; }
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
-  return <label className="block"><span className="mb-1.5 block text-[13px] font-medium text-ink-2">{label}</span>{children}{hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}</label>;
+  return <label className="block min-w-0"><span className="mb-1.5 block text-[13px] font-medium text-ink-2">{label}</span>{children}{hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}</label>;
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx("rounded-xl border border-line bg-surface shadow-card", className)}>{children}</div>;
+  return <div className={cx("min-w-0 max-w-full rounded-xl border border-line bg-surface shadow-card", className)}>{children}</div>;
 }
 export function CardHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3"><div><h3 className="text-sm font-semibold tracking-tight">{title}</h3>{sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}</div>{action}</div>;

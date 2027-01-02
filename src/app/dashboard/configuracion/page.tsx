@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, Building2, CalendarOff, CreditCard, Palette, QrCode, Scissors, Settings2, Stamp, Trash2, UserRound } from "lucide-react";
+import { Bell, Building2, CalendarOff, Copy, CreditCard, Palette, QrCode, Scissors, Settings2, Stamp, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { Badge, Button, Card, CardHeader, Field, Input, Select, Toggle, cx } from "@/components/ui";
+import { cleanSlug, slugError } from "@/lib/slug";
+import { Badge, Button, Card, CardHeader, Field, Input, Modal, Select, Toggle, cx } from "@/components/ui";
 import { PageHead } from "@/components/shell";
 import { QrActions } from "@/components/qr";
 import type { DayHours } from "@/lib/types";
@@ -31,6 +32,28 @@ export default function Configuracion() {
   const [closure, setClosure] = useState({ date: "", reason: "" });
   const [accent, setAccent] = useState(ACCENTS[0].value);
   const [prefs, setPrefs] = useState({ whatsapp: true, sms: false, reminder24: true, reminder2: false, absence: true, lead: "30", cancelWindow: "2", language: "es" });
+  const [slugInput, setSlugInput] = useState(s.shop?.slug ?? "");
+  const [slugErr, setSlugErr] = useState("");
+  const [confirmSlug, setConfirmSlug] = useState(false);
+  const [savingSlug, setSavingSlug] = useState(false);
+  useEffect(() => { setSlugInput(s.shop?.slug ?? ""); }, [s.shop?.slug]);
+  const newSlug = cleanSlug(slugInput);
+  const slugChanged = !!s.shop && newSlug !== s.shop.slug;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const saveNegocio = () => {
+    if (!slugChanged) { void s.saveShop(shop); return; }
+    const err = slugError(newSlug);
+    if (err) { setSlugErr(err); return; }
+    setSlugErr(""); setConfirmSlug(true);
+  };
+  const applySlug = async () => {
+    setSavingSlug(true);
+    const res = await s.changeSlug(newSlug);
+    setSavingSlug(false); setConfirmSlug(false);
+    if (!res.ok) { setSlugErr(res.error ?? "No se pudo cambiar el enlace."); return; }
+    await s.saveShop(shop);
+    s.toast(`Nuevo enlace: /book/${newSlug}`);
+  };
 
   const row = (label: string, sub: string, control: React.ReactNode) => (
     <div className="flex items-center justify-between gap-4 border-b border-zinc-100 py-3.5 last:border-0">
@@ -60,11 +83,28 @@ export default function Configuracion() {
                 <Field label="Nombre del salón"><Input value={shop.name} onChange={(e) => setShop({ ...shop, name: e.target.value })} /></Field>
                 <Field label="Teléfono"><Input value={shop.phone} onChange={(e) => setShop({ ...shop, phone: e.target.value })} /></Field>
                 <Field label="Dirección"><Input value={shop.address} onChange={(e) => setShop({ ...shop, address: e.target.value })} /></Field>
-                <Field label="Enlace de reservas" hint="No se puede cambiar para no romper tus QR impresos."><Input value={`/book/${s.shop?.slug}`} disabled /></Field>
+                <div className="min-w-0 sm:col-span-2">
+                  <Field label="Enlace de reservas" hint="Letras minúsculas, números y guiones (3–40). Compártelo en Instagram, WhatsApp y tu QR.">
+                    <div className="flex min-w-0 items-stretch gap-2">
+                      <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-line bg-surface shadow-card focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+                        <span className="shrink-0 bg-zinc-50 px-3 py-2 text-sm text-muted">/book/</span>
+                        <input value={slugInput} onChange={(e) => { setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-")); setSlugErr(""); }}
+                          placeholder="barberia-2-mars" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Enlace de reservas"
+                          className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm text-ink placeholder:text-zinc-400 focus:outline-none" />
+                      </div>
+                      <Button type="button" variant="secondary" className="shrink-0" onClick={() => { void navigator.clipboard?.writeText(`${origin}/book/${newSlug || s.shop?.slug}`); s.toast("Enlace copiado"); }}>
+                        <Copy size={15} /> Copiar
+                      </Button>
+                    </div>
+                  </Field>
+                  <p className="mt-1.5 break-all text-[13px] text-muted">{origin}/book/<b className="font-medium text-ink-2">{newSlug || "tu-salon"}</b></p>
+                  {slugErr && <p className="mt-1.5 text-[13px] font-medium text-red-600">{slugErr}</p>}
+                  {slugChanged && !slugErr && <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-amber-700"><TriangleAlert size={15} className="mt-0.5 shrink-0" /> Al guardar, el enlace actual /book/{s.shop?.slug} dejará de funcionar.</p>}
+                </div>
                 <Field label="Sellos para la recompensa"><Input type="number" min={2} max={30} value={shop.loyaltyStampsForReward} onChange={(e) => setShop({ ...shop, loyaltyStampsForReward: Number(e.target.value) })} /></Field>
                 <Field label="Recompensa de fidelidad"><Input value={shop.loyaltyReward} onChange={(e) => setShop({ ...shop, loyaltyReward: e.target.value })} /></Field>
               </div>
-              <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={() => s.saveShop(shop)}>Guardar cambios</Button></div>
+              <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={saveNegocio}>Guardar cambios</Button></div>
             </Card>
           )}
 
@@ -213,6 +253,20 @@ export default function Configuracion() {
           )}
         </div>
       </div>
+
+      <Modal open={confirmSlug} onClose={() => setConfirmSlug(false)} title="¿Cambiar tu enlace de reservas?"
+        sub={`De /book/${s.shop?.slug} a /book/${newSlug}`}>
+        <div className="space-y-3 text-sm leading-relaxed text-ink-2">
+          <p className="flex items-start gap-2"><TriangleAlert size={17} className="mt-0.5 shrink-0 text-amber-600" />
+            El enlace antiguo <b>/book/{s.shop?.slug}</b> dejará de funcionar en cuanto guardes.</p>
+          <p>Si tienes un <b>código QR impreso</b> con el enlace antiguo, también dejará de funcionar: tendrás que imprimir el QR nuevo desde «Fidelidad y QR» y sustituirlo en tu escaparate y mostrador.</p>
+          <p className="break-all rounded-lg bg-canvas px-3 py-2 text-[13px]">Nuevo enlace: <b>{origin}/book/{newSlug}</b></p>
+        </div>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConfirmSlug(false)}>Cancelar</Button>
+          <Button disabled={savingSlug} onClick={() => void applySlug()}>{savingSlug ? "Cambiando…" : "Sí, cambiar el enlace"}</Button>
+        </div>
+      </Modal>
     </div>
   );
 }

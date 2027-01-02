@@ -8,6 +8,7 @@ import { stubReminderProvider } from "./reminders";
 import { defaultDays, demoBookings, demoClients, demoServices, demoShop, demoStaff } from "./demo";
 import type { Booking, BookingStatus, Client, Closure, DayHours, LoyaltyCard, Service, Shop, Staff } from "./types";
 import { cleanPhone, newToken, phoneHash } from "./loyalty";
+import { cleanSlug, slugError } from "./slug";
 import { Toasts } from "@/components/ui";
 
 export interface Store {
@@ -24,6 +25,7 @@ export interface Store {
   deleteStaff: (id: string) => Promise<void>;
   saveDays: (d: DayHours[]) => Promise<void>;
   saveShop: (patch: Partial<Shop>) => Promise<void>;
+  changeSlug: (slug: string) => Promise<{ ok: boolean; error?: string }>;
   addClosure: (date: string, reason?: string) => Promise<void>;
   deleteClosure: (id: string) => Promise<void>;
   addStamp: (name: string, phone: string, force?: boolean) => Promise<{ message: string; stamps: number; token: string; duplicate?: boolean; rewardReached?: boolean }>;
@@ -104,10 +106,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     shop, services, staff, bookings, clients, days, closures, loyalty, toast,
     async createShop(name, slug) {
       if (demo || !user) return;
-      const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+      const clean = cleanSlug(slug);
+      const err = slugError(clean);
+      if (err) { toast(err); return; }
+      const taken = await getDocs(query(collection(db(), "shops"), where("slug", "==", clean)));
+      if (!taken.empty) { toast("Ese enlace ya está en uso por otro salón. Elige otro."); return; }
       const ref = doc(collection(db(), "shops"));
       const data = { shopId: ref.id, ownerUid: user.uid, name: name.trim(), slug: clean, timezone: "Europe/Madrid", loyaltyStampsForReward: 10, loyaltyReward: "Corte gratis", loyaltyAbsenceWeeks: 4, slotIntervalMinutes: 60 };
       await setDoc(ref, data);
+      // Claim the slug in the uniqueness index (best effort until rules allow it).
+      await setDoc(doc(db(), "slugIndex", clean), { shopId: ref.id, ownerUid: user.uid }).catch(() => {});
       await setDoc(doc(db(), "openingHours", ref.id), { shopId: ref.id, days: defaultDays });
       setShop({ id: ref.id, ...data }); await refresh(ref.id);
     },
@@ -178,6 +186,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setShop({ ...shop, ...patch });
       if (!demo) await updateDoc(doc(db(), "shops", shop.id), patch as Record<string, unknown>);
       toast("Cambios guardados");
+    },
+    async changeSlug(raw) {
+      if (!shop) return { ok: false, error: "No hay salón cargado." };
+      const clean = cleanSlug(raw);
+      if (clean === shop.slug) return { ok: true };
+      const err = slugError(clean);
+      if (err) return { ok: false, error: err };
+      if (demo) { setShop({ ...shop, slug: clean }); return { ok: true }; }
+      const takenMsg = "Ese enlace ya está en uso por otro salón. Elige otro.";
+      // Uniqueness across shops (covers shops created before the slug index).
+      const clash = await getDocs(query(collection(db(), "shops"), where("slug", "==", clean)));
+      if (clash.docs.some((d) => d.id !== shop.id)) return { ok: false, error: takenMsg };
+      try {
+        // Atomic claim: slugIndex/{slug} can belong to only one shop.
+        await runTransaction(db(), async (tx) => {
+          const idxRef = doc(db(), "slugIndex", clean);
+          const idx = await tx.get(idxRef);
+          if (idx.exists() && idx.data().shopId !== shop.id) throw new Error("slug-taken");
+          const oldRef = doc(db(), "slugIndex", shop.slug);
+          const old = await tx.get(oldRef);
+          tx.set(idxRef, { shopId: shop.id, ownerUid: shop.ownerUid });
+          if (old.exists() && old.data().shopId === shop.id) tx.delete(oldRef);
+          tx.update(doc(db(), "shops", shop.id), { slug: clean });
+        });
+      } catch (e) {
+        if (e instanceof Error && e.message === "slug-taken") return { ok: false, error: takenMsg };
+        // Rules without slugIndex yet: fall back to the checked update above.
+        // Publishing the updated firestore.rules makes the claim atomic.
+        await updateDoc(doc(db(), "shops", shop.id), { slug: clean });
+      }
+      setShop({ ...shop, slug: clean });
+      return { ok: true };
     },
     async addClosure(date, reason) {
       if (!shop || !date) return;

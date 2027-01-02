@@ -5,12 +5,37 @@ service cloud.firestore {
     function shopOwner(shopId) {
       return signedIn() && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
     }
+    function validSlug(slug) {
+      return slug is string && slug.size() >= 3 && slug.size() <= 40
+             && slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+             && !(slug in ['admin','login','dashboard','book','card','api','register',
+                           'signup','signin','logout','settings','configuracion',
+                           'pelubenzi','www','app','help','soporte','support',
+                           'pricing','precios','inicio','home']);
+    }
     // Shops: public read (booking page), owner writes own shop only.
+    // The owner may change the booking slug; a changed slug must be valid
+    // (an unchanged legacy slug, e.g. a 2-letter one, keeps working).
     match /shops/{shopId} {
       allow read: if true;
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
-                    && request.resource.data.shopId == shopId;
-      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+                    && request.resource.data.shopId == shopId
+                    && validSlug(request.resource.data.slug);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.ownerUid == resource.data.ownerUid
+                    && (request.resource.data.slug == resource.data.slug
+                        || validSlug(request.resource.data.slug));
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    // Slug uniqueness index: slugIndex/{slug} belongs to exactly one shop.
+    // Claimed/released by the shop owner inside the slug-change transaction.
+    match /slugIndex/{slug} {
+      allow get: if true;
+      allow create: if validSlug(slug)
+                    && request.resource.data.keys().hasOnly(['shopId','ownerUid'])
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && shopOwner(request.resource.data.shopId);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
     // Public catalogue: read by anyone, written only by the shop owner.
     match /{col}/{id} {

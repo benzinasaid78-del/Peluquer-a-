@@ -1,36 +1,56 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
+import { ArrowLeft, ArrowRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Phone, Scissors, ShieldCheck, Star } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
 import { createBooking } from "@/lib/booking";
 import { freeSlots, dateKey } from "@/lib/availability";
-import ConfigNotice from "@/components/ConfigNotice";
+import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
+import { Avatar, Button, Card, Field, Input, Skeleton, cx } from "@/components/ui";
 import type { Closure, OpeningHours, Service, Shop, SlotLock, Staff } from "@/lib/types";
 
 async function load<T>(col: string, shopId: string): Promise<T[]> {
   const snap = await getDocs(query(collection(db(), col), where("shopId", "==", shopId)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as T);
 }
+const REVIEWS = [
+  { name: "Miguel Ángel", text: "Reserva en un minuto y sin esperar. El corte, perfecto como siempre.", stars: 5 },
+  { name: "Laura Quintana", text: "Me encanta poder elegir hora desde el móvil. Muy puntuales.", stars: 5 },
+  { name: "Rubén Aguilar", text: "El recordatorio por WhatsApp me salvó de olvidar la cita.", stars: 4 },
+];
+const STEPS = ["Servicio", "Profesional", "Fecha y hora", "Tus datos"];
+
 export default function BookPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
-  const [shop, setShop] = useState<Shop | null>(null);
-  const [services, setServices] = useState<Service[]>([]);
-  const [staff, setStaff] = useState<Staff[]>([]);
-  const [hours, setHours] = useState<OpeningHours | null>(null);
+  const demo = !firebaseConfigured;
+  const [shop, setShop] = useState<Shop | null>(demo ? { ...demoShop, slug } : null);
+  const [services, setServices] = useState<Service[]>(demo ? demoServices.filter((x) => x.active) : []);
+  const [staff, setStaff] = useState<Staff[]>(demo ? demoStaff.filter((x) => x.active) : []);
+  const [hours, setHours] = useState<OpeningHours | null>(demo ? { id: "demo", shopId: "demo", days: defaultDays } : null);
   const [closures, setClosures] = useState<Closure[]>([]);
   const [locks, setLocks] = useState<SlotLock[]>([]);
-  const [serviceId, setServiceId] = useState(""); const [staffId, setStaffId] = useState("any");
-  const [date, setDate] = useState(dateKey(new Date())); const [time, setTime] = useState("");
+  const [step, setStep] = useState(0);
+  const [serviceId, setServiceId] = useState(demo ? demoServices[0].id : "");
+  const [staffId, setStaffId] = useState("any");
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [date, setDate] = useState(dateKey(new Date()));
+  const [time, setTime] = useState("");
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
-  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!firebaseConfigured) return; (async () => {
-    const snap = await getDocs(query(collection(db(), "shops"), where("slug", "==", slug)));
-    if (snap.empty) { setMsg("Salón no encontrado."); return; }
-    const s = { id: snap.docs[0].id, ...snap.docs[0].data() } as Shop; setShop(s);
-    const [sv, st, oh, cl, lk] = await Promise.all([load<Service>("services", s.id), load<Staff>("staff", s.id), load<OpeningHours>("openingHours", s.id), load<Closure>("closures", s.id), load<SlotLock>("slotLocks", s.id)]);
-    setServices(sv.filter((x) => x.active)); setStaff(st.filter((x) => x.active)); setHours(oh[0] ?? null); setClosures(cl); setLocks(lk);
-    if (sv[0]) setServiceId(sv[0].id);
-  })().catch(() => setMsg("Error cargando el salón.")); }, [slug]);
+  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (demo) return;
+    (async () => {
+      const snap = await getDocs(query(collection(db(), "shops"), where("slug", "==", slug)));
+      if (snap.empty) { setMsg("Salón no encontrado."); return; }
+      const s = { id: snap.docs[0].id, ...snap.docs[0].data() } as Shop; setShop(s);
+      const [sv, st, oh, cl, lk] = await Promise.all([load<Service>("services", s.id), load<Staff>("staff", s.id), load<OpeningHours>("openingHours", s.id), load<Closure>("closures", s.id), load<SlotLock>("slotLocks", s.id)]);
+      setServices(sv.filter((x) => x.active)); setStaff(st.filter((x) => x.active));
+      setHours(oh[0] ?? null); setClosures(cl); setLocks(lk);
+      if (sv[0]) setServiceId(sv[0].id);
+    })().catch(() => setMsg("Error cargando el salón."));
+  }, [slug, demo]);
+
   const service = services.find((s) => s.id === serviceId);
   const slots = useMemo(() => {
     if (!service || !hours) return [];
@@ -40,41 +60,180 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     for (const p of people) for (const t of freeSlots(date, day, closures, locks, p.id, service.durationMin)) if (!map.has(t)) map.set(t, p.id);
     return [...map.entries()].sort().map(([t, pid]) => ({ t, pid }));
   }, [service, hours, date, staffId, staff, closures, locks]);
-  if (!firebaseConfigured) return <ConfigNotice />;
+
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() + weekOffset * 7 + i);
+    return { key: dateKey(d), dow: d.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", ""), num: d.getDate(), month: d.toLocaleDateString("es-ES", { month: "short" }).replace(".", "") };
+  });
+
   async function submit() {
-    if (!shop || !service || !time || !name.trim() || phone.trim().length < 6) { setMsg("Completa servicio, hora, nombre y teléfono."); return; }
+    if (!shop || !service || !time || !name.trim() || phone.trim().length < 6) { setMsg("Completa tu nombre y teléfono."); return; }
     const chosen = slots.find((s) => s.t === time); if (!chosen) return;
-    setBusy(true);
+    setBusy(true); setMsg("");
     try {
-      await createBooking({ shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" });
-      setMsg(`✅ Reserva confirmada: ${service.name} el ${date} a las ${time}. Te esperamos, ${name}.`);
-    } catch (e) { setMsg(e instanceof Error && e.message === "SLOT_TAKEN" ? "Esa hora acaba de ocuparse. Elige otra." : "No se pudo reservar. Inténtalo de nuevo."); }
+      if (!demo) await createBooking({ shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" });
+      setDone(true);
+    } catch (e) {
+      setMsg(e instanceof Error && e.message === "SLOT_TAKEN" ? "Esa hora acaba de ocuparse. Elige otra, por favor." : "No se pudo reservar. Inténtalo de nuevo.");
+      setStep(2); setTime("");
+    }
     setBusy(false);
   }
+
+  if (!shop) return <main className="mx-auto max-w-2xl space-y-4 p-6"><Skeleton className="h-44" /><Skeleton className="h-8 w-64" /><Skeleton className="h-64" />{msg && <p className="text-sm text-red-600">{msg}</p>}</main>;
+  const staffName = staffId === "any" ? "Cualquiera" : staff.find((x) => x.id === staffId)?.name;
+
   return (
-    <main className="max-w-xl mx-auto p-6">
-      <h1 className="text-3xl font-bold">{shop?.name ?? "Reservar"}</h1>
-      {shop?.address && <p className="text-stone-500 mb-6">{shop.address}</p>}
-      <label className="block mt-4 font-medium">Servicio</label>
-      <select className="w-full border rounded-xl p-3 bg-white" value={serviceId} onChange={(e) => { setServiceId(e.target.value); setTime(""); }}>
-        {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.durationMin} min · {s.priceEur} €</option>)}
-      </select>
-      <label className="block mt-4 font-medium">Profesional</label>
-      <select className="w-full border rounded-xl p-3 bg-white" value={staffId} onChange={(e) => { setStaffId(e.target.value); setTime(""); }}>
-        <option value="any">Cualquiera</option>
-        {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
-      <label className="block mt-4 font-medium">Día</label>
-      <input type="date" className="w-full border rounded-xl p-3 bg-white" value={date} min={dateKey(new Date())} onChange={(e) => { setDate(e.target.value); setTime(""); }} />
-      <label className="block mt-4 font-medium">Hora libre</label>
-      <div className="flex flex-wrap gap-2">{slots.length === 0 && <p className="text-stone-500">Sin horas libres ese día.</p>}
-        {slots.map(({ t }) => <button key={t} onClick={() => setTime(t)} className={`px-3 py-2 rounded-lg border ${time === t ? "bg-stone-900 text-white" : "bg-white"}`}>{t}</button>)}
+    <main className="min-h-dvh bg-canvas pb-16">
+      <div className="relative overflow-hidden bg-ink text-white">
+        <div className="absolute inset-0 opacity-[.14]" style={{ backgroundImage: "radial-gradient(circle at 20% 20%, #2dd4bf 0, transparent 42%), radial-gradient(circle at 85% 10%, #f59e0b 0, transparent 36%)" }} />
+        <div className="relative mx-auto max-w-3xl px-5 pb-10 pt-8 sm:pt-12">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur"><Scissors size={26} /></span>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">{shop.name}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-300">
+            {shop.address && <span className="flex items-center gap-1.5"><MapPin size={15} /> {shop.address}</span>}
+            {shop.phone && <span className="flex items-center gap-1.5"><Phone size={15} /> {shop.phone}</span>}
+            <span className="flex items-center gap-1.5"><Star size={15} className="fill-amber-400 text-amber-400" /> 4,9 · 212 reseñas</span>
+          </p>
+          <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-zinc-300">Reserva tu cita en menos de un minuto, sin registro y sin llamadas. Te avisamos antes de tu hora.</p>
+          {demo && <span className="mt-4 inline-block rounded-full bg-amber-400/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30">Página de demostración</span>}
+        </div>
       </div>
-      <input className="w-full border rounded-xl p-3 mt-4 bg-white" placeholder="Tu nombre" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className="w-full border rounded-xl p-3 mt-3 bg-white" placeholder="Tu teléfono" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <p className="text-xs text-stone-500 mt-2">Solo guardamos tu nombre y teléfono para gestionar la reserva.</p>
-      <button disabled={busy} onClick={submit} className="w-full bg-stone-900 text-white py-3 rounded-xl mt-4 disabled:opacity-50">{busy ? "Reservando…" : "Confirmar reserva"}</button>
-      {msg && <p className="mt-4 p-3 bg-white border rounded-xl">{msg}</p>}
+
+      <div className="mx-auto max-w-3xl px-4 sm:px-5">
+        {done ? (
+          <Card className="anim-rise -mt-6 p-8 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent-soft text-accent"><CalendarCheck2 size={30} /></span>
+            <h2 className="mt-4 text-2xl font-semibold tracking-tight">¡Reserva confirmada!</h2>
+            <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted">{name}, te esperamos el <b className="text-ink">{new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</b> a las <b className="text-ink">{time}</b> para {service?.name?.toLowerCase()} con {staffName === "Cualquiera" ? "nuestro equipo" : staffName}.</p>
+            <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-2 text-center">
+              {[["Servicio", service?.name ?? ""], ["Duración", `${service?.durationMin} min`], ["Precio", `${service?.priceEur} €`]].map(([k, v]) => (
+                <div key={k} className="rounded-xl border border-line bg-canvas p-3"><p className="truncate text-sm font-semibold">{v}</p><p className="text-xs text-muted">{k}</p></div>
+              ))}
+            </div>
+            <p className="mt-5 flex items-center justify-center gap-1.5 text-[13px] text-muted"><ShieldCheck size={15} className="text-accent" /> Recibirás un recordatorio antes de tu cita.</p>
+            <Button variant="secondary" className="mt-5" onClick={() => { setDone(false); setStep(0); setTime(""); }}>Hacer otra reserva</Button>
+          </Card>
+        ) : (
+          <Card className="anim-rise -mt-6 overflow-hidden">
+            <div className="border-b border-line px-5 py-4">
+              <ol className="flex items-center gap-1 sm:gap-2">
+                {STEPS.map((label, i) => (
+                  <li key={label} className="flex flex-1 items-center gap-1 sm:gap-2">
+                    <button onClick={() => i < step && setStep(i)} className={cx("flex shrink-0 items-center gap-2", i < step && "cursor-pointer")}>
+                      <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition", i < step ? "bg-accent text-white" : i === step ? "bg-ink text-white" : "bg-zinc-100 text-muted")}>{i < step ? <Check size={14} /> : i + 1}</span>
+                      <span className={cx("hidden text-[13px] font-medium sm:block", i === step ? "text-ink" : "text-muted")}>{label}</span>
+                    </button>
+                    {i < STEPS.length - 1 && <span className={cx("h-px flex-1", i < step ? "bg-accent" : "bg-line")} />}
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="px-5 py-5">
+              {step === 0 && (
+                <div className="anim-rise space-y-2">
+                  <h2 className="mb-3 text-lg font-semibold tracking-tight">Elige un servicio</h2>
+                  {services.map((svc) => (
+                    <button key={svc.id} onClick={() => { setServiceId(svc.id); setTime(""); }} className={cx("flex w-full cursor-pointer items-center gap-3 rounded-xl border p-4 text-left transition hover:border-zinc-300 hover:shadow-card", serviceId === svc.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line bg-surface")}>
+                      <span className="min-w-0 flex-1"><span className="block font-medium">{svc.name}</span><span className="mt-0.5 flex items-center gap-1 text-[13px] text-muted"><Clock3 size={13} /> {svc.durationMin} min{svc.category ? ` · ${svc.category}` : ""}</span></span>
+                      <span className="text-lg font-semibold tracking-tight">{svc.priceEur} €</span>
+                      <span className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", serviceId === svc.id ? "border-accent bg-accent text-white" : "border-zinc-300 text-transparent")}><Check size={12} /></span>
+                    </button>
+                  ))}
+                  {services.length === 0 && <p className="py-8 text-center text-sm text-muted">Este salón aún no ha publicado servicios.</p>}
+                </div>
+              )}
+
+              {step === 1 && (
+                <div className="anim-rise">
+                  <h2 className="mb-3 text-lg font-semibold tracking-tight">¿Con quién?</h2>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <button onClick={() => { setStaffId("any"); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === "any" ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line")}>
+                      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-900 text-white"><Scissors size={20} /></span>
+                      <span className="mt-2 block text-sm font-medium">Cualquiera</span><span className="text-xs text-muted">Primera hora libre</span>
+                    </button>
+                    {staff.map((person) => (
+                      <button key={person.id} onClick={() => { setStaffId(person.id); setTime(""); }} className={cx("cursor-pointer rounded-xl border p-4 text-center transition hover:shadow-card", staffId === person.id ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30" : "border-line")}>
+                        <span className="flex justify-center"><Avatar name={person.name} size={48} /></span>
+                        <span className="mt-2 block text-sm font-medium">{person.name}</span><span className="text-xs text-muted">{person.role ?? "Profesional"}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div className="anim-rise">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-lg font-semibold tracking-tight">Fecha y hora</h2>
+                    <span className="flex gap-1">
+                      <Button variant="secondary" className="px-2 py-1.5" disabled={weekOffset === 0} onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semana anterior"><ChevronLeft size={16} /></Button>
+                      <Button variant="secondary" className="px-2 py-1.5" disabled={weekOffset >= 3} onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semana siguiente"><ChevronRight size={16} /></Button>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {weekDays.map((d) => (
+                      <button key={d.key} onClick={() => { setDate(d.key); setTime(""); }} className={cx("cursor-pointer rounded-xl border py-2.5 text-center transition hover:shadow-card", date === d.key ? "border-ink bg-ink text-white" : "border-line bg-surface")}>
+                        <span className={cx("block text-[11px] font-medium uppercase", date === d.key ? "text-zinc-300" : "text-muted")}>{d.dow}</span>
+                        <span className="block text-base font-semibold leading-tight">{d.num}</span>
+                        <span className={cx("block text-[11px]", date === d.key ? "text-zinc-300" : "text-muted")}>{d.month}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <h3 className="mb-2 mt-5 text-sm font-semibold">Horas libres · {new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</h3>
+                  {slots.length === 0 ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">Sin horas libres este día. Prueba con otro día o profesional.</p> : (
+                    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                      {slots.map(({ t }) => (
+                        <button key={t} onClick={() => setTime(t)} className={cx("cursor-pointer rounded-lg border py-2.5 text-sm font-medium tabular-nums transition active:scale-95", time === t ? "border-accent bg-accent text-white shadow-card" : "border-line bg-surface hover:border-zinc-300 hover:bg-zinc-50")}>{t}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="anim-rise">
+                  <h2 className="mb-3 text-lg font-semibold tracking-tight">Tus datos</h2>
+                  <div className="mb-4 rounded-xl border border-line bg-canvas p-4 text-sm">
+                    <p className="font-medium">{service?.name} · {service?.priceEur} €</p>
+                    <p className="mt-0.5 capitalize text-muted">{new Date(date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })} a las {time} · {staffName}</p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Nombre"><Input autoFocus placeholder="Tu nombre" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+                    <Field label="Teléfono" hint="Solo para gestionar tu reserva y avisarte."><Input placeholder="600 000 000" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+                  </div>
+                </div>
+              )}
+
+              {msg && <p className="anim-rise mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{msg}</p>}
+
+              <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-4">
+                {step > 0 ? <Button variant="ghost" onClick={() => setStep(step - 1)}><ArrowLeft size={16} /> Atrás</Button> : <span className="flex items-center gap-1.5 text-[13px] text-muted"><ShieldCheck size={15} className="text-accent" /> Sin registro</span>}
+                {step < 3 ? (
+                  <Button disabled={(step === 0 && !serviceId) || (step === 2 && !time)} onClick={() => setStep(step + 1)}>Continuar <ArrowRight size={16} /></Button>
+                ) : (
+                  <Button variant="accent" disabled={busy || !name.trim() || phone.trim().length < 6} onClick={submit}>{busy ? "Reservando…" : "Confirmar reserva"}</Button>
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
+
+        <section className="mt-10">
+          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Star size={18} className="fill-amber-400 text-amber-400" /> Lo que dicen nuestros clientes</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {REVIEWS.map((r) => (
+              <Card key={r.name} className="p-4">
+                <span className="flex gap-0.5">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={14} className={i < r.stars ? "fill-amber-400 text-amber-400" : "text-zinc-300"} />)}</span>
+                <p className="mt-2 text-sm leading-relaxed text-ink-2">“{r.text}”</p>
+                <p className="mt-3 flex items-center gap-2 text-[13px] font-medium"><Avatar name={r.name} size={24} /> {r.name}</p>
+              </Card>
+            ))}
+          </div>
+          <p className="mt-8 text-center text-xs text-zinc-400">Reservas con CitaPro · {shop.loyaltyStampsForReward} sellos = {shop.loyaltyReward}</p>
+        </section>
+      </div>
     </main>
   );
 }

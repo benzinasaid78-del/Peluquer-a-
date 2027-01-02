@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Bell, Building2, CalendarOff, CreditCard, Palette, Scissors, Settings2, Trash2, UserRound } from "lucide-react";
+import { Bell, Building2, CalendarOff, CreditCard, Palette, QrCode, Scissors, Settings2, Stamp, Trash2, UserRound } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Toggle, cx } from "@/components/ui";
 import { PageHead } from "@/components/shell";
+import { QrActions } from "@/components/qr";
 import type { DayHours } from "@/lib/types";
 
 const SECTIONS = [
@@ -15,6 +16,7 @@ const SECTIONS = [
   { id: "personalizacion", label: "Personalización", icon: Palette },
   { id: "notificaciones", label: "Notificaciones", icon: Bell },
   { id: "preferencias", label: "Preferencias", icon: Settings2 },
+  { id: "fidelidad", label: "Fidelidad y QR", icon: Stamp },
   { id: "suscripcion", label: "Suscripción", icon: CreditCard },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
@@ -24,7 +26,7 @@ const ACCENTS = [{ name: "Verde azulado", value: "#0f766e" }, { name: "Negro", v
 export default function Configuracion() {
   const s = useStore();
   const [section, setSection] = useState<Section>("negocio");
-  const [shop, setShop] = useState({ name: s.shop?.name ?? "", phone: s.shop?.phone ?? "", address: s.shop?.address ?? "", loyaltyStampsForReward: s.shop?.loyaltyStampsForReward ?? 10, loyaltyReward: s.shop?.loyaltyReward ?? "" });
+  const [shop, setShop] = useState({ name: s.shop?.name ?? "", phone: s.shop?.phone ?? "", address: s.shop?.address ?? "", loyaltyStampsForReward: s.shop?.loyaltyStampsForReward ?? 10, loyaltyReward: s.shop?.loyaltyReward ?? "", loyaltyAbsenceWeeks: s.shop?.loyaltyAbsenceWeeks ?? 4 });
   const [days, setDays] = useState<DayHours[]>(s.days);
   const [closure, setClosure] = useState({ date: "", reason: "" });
   const [accent, setAccent] = useState(ACCENTS[0].value);
@@ -163,6 +165,23 @@ export default function Configuracion() {
                 <Field label="Zona horaria"><Input value="Europe/Madrid" disabled /></Field>
               </div>
               <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={() => s.toast("Preferencias guardadas")}>Guardar</Button></div></Card>
+          )}
+
+
+          {section === "fidelidad" && (
+            <div className="space-y-4">
+              <Card><CardHeader title="Tarjeta de fidelidad" sub="Sellos, recompensa y recordatorio de ausencia." />
+                <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3">
+                  <Field label="Sellos para la recompensa"><Input type="number" min={2} max={30} value={shop.loyaltyStampsForReward} onChange={(e) => setShop({ ...shop, loyaltyStampsForReward: Number(e.target.value) })} /></Field>
+                  <Field label="Recompensa"><Input value={shop.loyaltyReward} onChange={(e) => setShop({ ...shop, loyaltyReward: e.target.value })} /></Field>
+                  <Field label="«Te echamos de menos» tras (semanas)"><Input type="number" min={1} max={52} value={shop.loyaltyAbsenceWeeks} onChange={(e) => setShop({ ...shop, loyaltyAbsenceWeeks: Number(e.target.value) })} /></Field>
+                </div>
+                <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={() => s.saveShop(shop)}>Guardar cambios</Button></div>
+              </Card>
+              <Card><CardHeader title="Código QR de reservas" sub="Para el escaparate, el mostrador o tus redes." />
+                <div className="px-5 pb-5">{s.shop && <QrActions value={`${window.location.origin}/book/${s.shop.slug}`} title={s.shop.name} subtitle="Escanea y reserva tu cita" />}</div>
+              </Card>
+            </div>
           )}
 
           {section === "suscripcion" && (

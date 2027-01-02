@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { BarChart3, Bell, CalendarDays, CalendarRange, ChevronDown, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Plus, Scissors, Search, Settings, Sparkles, Users, UserRound, X } from "lucide-react";
+import { BarChart3, Bell, CalendarDays, CalendarRange, ChevronDown, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Plus, Scissors, Search, Settings, Sparkles, Stamp, Users, UserRound, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Avatar, Badge, Button, Dropdown, IconButton, Input, MenuItem, Modal, Field, Select, cx } from "./ui";
 import { dateKey } from "@/lib/availability";
@@ -12,6 +12,7 @@ export const NAV = [
   { href: "/dashboard/calendario", label: "Calendario", icon: CalendarDays },
   { href: "/dashboard/reservas", label: "Reservas", icon: CalendarRange },
   { href: "/dashboard/clientes", label: "Clientes", icon: Users },
+  { href: "/dashboard/fidelidad", label: "Fidelidad", icon: Stamp },
   { href: "/dashboard/servicios", label: "Servicios", icon: Scissors },
   { href: "/dashboard/empleados", label: "Empleados", icon: UserRound },
   { href: "/dashboard/estadisticas", label: "Estadísticas", icon: BarChart3 },
@@ -149,7 +150,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       {/* Bottom nav mobile */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         <div className="grid grid-cols-5">
-          {[NAV[0], NAV[1], null, NAV[2], NAV[7]].map((n, i) => n === null ? (
+          {[NAV[0], NAV[1], null, NAV[2], NAV[8]].map((n, i) => n === null ? (
             <button key="new" onClick={() => setNewOpen(true)} aria-label="Nueva reserva" className="flex cursor-pointer flex-col items-center py-1.5">
               <span className="-mt-4 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white shadow-pop transition active:scale-95"><Plus size={20} /></span>
               <span className="mt-0.5 text-[10px] font-medium text-muted">Nueva</span>
@@ -161,7 +162,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </div>
         <div className="flex justify-center gap-1 overflow-x-auto px-2 pb-1.5">
-          {[NAV[3], NAV[4], NAV[5], NAV[6]].map((n) => (
+          {[NAV[3], NAV[4], NAV[5], NAV[6], NAV[7]].map((n) => (
             <Link key={n.href} href={n.href} className={cx("whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition", pathname === n.href ? "bg-ink text-white" : "bg-zinc-100 text-ink-2")}>{n.label}</Link>
           ))}
         </div>

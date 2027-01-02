@@ -1,11 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Award, Phone, Plus, Repeat, Search, Stamp, UserPlus, Users } from "lucide-react";
+import { Award, Gift, Phone, Plus, QrCode, Repeat, Search, Stamp, UserPlus, Users } from "lucide-react";
 import { eur, fmtDate, statusMeta, useStore } from "@/lib/store";
 import { Avatar, Badge, Button, Card, Drawer, EmptyState, Field, Input, Modal, Pagination, Select, tdCls, thCls } from "@/components/ui";
 import { PageHead } from "@/components/shell";
 import { dateKey } from "@/lib/availability";
 import type { Client } from "@/lib/types";
+import { QrActions } from "@/components/qr";
+import { cleanPhone } from "@/lib/loyalty";
 
 const PAGE = 10;
 export default function Clientes() {
@@ -14,6 +16,7 @@ export default function Clientes() {
   const [selected, setSelected] = useState<Client | null>(null);
   const [stampOpen, setStampOpen] = useState(false);
   const [stampForm, setStampForm] = useState({ name: "", phone: "" });
+  const [cardToken, setCardToken] = useState("");
 
   const enriched = useMemo(() => s.clients.map((c) => {
     const mine = s.bookings.filter((b) => b.clientPhone === c.phone).sort((a, b) => a.startAt.localeCompare(b.startAt));
@@ -98,7 +101,14 @@ export default function Clientes() {
                 {sel.mine.length === 0 && <p className="text-sm text-muted">Sin citas todavía.</p>}
               </ul>
             </div>
-            <Button className="w-full" onClick={async () => { s.toast(await s.addStamp(sel.name, sel.phone)); }}><Stamp size={16} /> Añadir sello de fidelidad</Button>
+            {(() => { const card = s.loyalty.find((l) => cleanPhone(l.phone ?? "") === cleanPhone(sel.phone)); const goal = s.shop?.loyaltyStampsForReward || 10; return (
+              <div className="space-y-3">
+                <p className="text-sm">Tarjeta de fidelidad: <b>{card?.stamps ?? 0}/{goal} sellos</b>{(card?.stamps ?? 0) >= goal && <span className="ml-2 font-medium text-accent">¡Recompensa conseguida!</span>}</p>
+                <Button className="w-full" onClick={async () => { const r = await s.addStamp(sel.name, sel.phone); if (r.duplicate) { if (window.confirm(r.message)) s.toast((await s.addStamp(sel.name, sel.phone, true)).message); } else s.toast(r.message); }}><Stamp size={16} /> Añadir sello de fidelidad</Button>
+                <Button variant="secondary" className="w-full" onClick={async () => s.toast(await s.redeemReward(sel.name, sel.phone))}><Gift size={16} /> Canjear recompensa</Button>
+                <Button variant="ghost" className="w-full" onClick={async () => setCardToken(await s.cardTokenFor(sel.name, sel.phone))}><QrCode size={16} /> Mostrar tarjeta QR del cliente</Button>
+                {cardToken && cardToken !== "demo" && <QrActions value={`${window.location.origin}/card/${cardToken}`} title={`Tarjeta de ${sel.name}`} subtitle={s.shop?.name} />}
+              </div> ); })()}
           </div>
         )}
       </Drawer>
@@ -108,7 +118,7 @@ export default function Clientes() {
           <Field label="Nombre"><Input placeholder="Nombre del cliente" value={stampForm.name} onChange={(e) => setStampForm({ ...stampForm, name: e.target.value })} /></Field>
           <Field label="Teléfono"><Input placeholder="600 000 000" value={stampForm.phone} onChange={(e) => setStampForm({ ...stampForm, phone: e.target.value })} /></Field>
           <div className="flex justify-end gap-2 pt-1"><Button variant="secondary" onClick={() => setStampOpen(false)}>Cancelar</Button>
-            <Button disabled={stampForm.phone.trim().length < 6} onClick={async () => { s.toast(await s.addStamp(stampForm.name, stampForm.phone)); setStampOpen(false); setStampForm({ name: "", phone: "" }); }}><Plus size={16} /> Añadir sello</Button></div>
+            <Button disabled={stampForm.phone.trim().length < 6} onClick={async () => { s.toast((await s.addStamp(stampForm.name, stampForm.phone)).message); setStampOpen(false); setStampForm({ name: "", phone: "" }); }}><Plus size={16} /> Añadir sello</Button></div>
         </div>
       </Modal>
     </div>

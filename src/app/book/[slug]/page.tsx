@@ -7,6 +7,8 @@ import { createBooking } from "@/lib/booking";
 import { freeSlots, dateKey } from "@/lib/availability";
 import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
 import { Avatar, Button, Card, Field, Input, Skeleton, cx } from "@/components/ui";
+import { QrBox } from "@/components/qr";
+import Link from "next/link";
 import type { Closure, OpeningHours, Service, Shop, SlotLock, Staff } from "@/lib/types";
 
 async function load<T>(col: string, shopId: string): Promise<T[]> {
@@ -36,7 +38,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
   const [date, setDate] = useState(dateKey(new Date()));
   const [time, setTime] = useState("");
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
-  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
+  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [cardToken, setCardToken] = useState("");
 
   useEffect(() => {
     if (demo) return;
@@ -71,7 +73,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     const chosen = slots.find((s) => s.t === time); if (!chosen) return;
     setBusy(true); setMsg("");
     try {
-      if (!demo) await createBooking({ shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" });
+      if (!demo) { const r = await createBooking({ shop, shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" }); setCardToken(r.cardToken); }
       setDone(true);
     } catch (e) {
       setMsg(e instanceof Error && e.message === "SLOT_TAKEN" ? "Esa hora acaba de ocuparse. Elige otra, por favor." : "No se pudo reservar. Inténtalo de nuevo.");
@@ -112,6 +114,14 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
               ))}
             </div>
             <p className="mt-5 flex items-center justify-center gap-1.5 text-[13px] text-muted"><ShieldCheck size={15} className="text-accent" /> Recibirás un recordatorio antes de tu cita.</p>
+            {cardToken && (
+              <div className="mx-auto mt-6 max-w-sm rounded-2xl border border-line bg-canvas p-5">
+                <p className="font-semibold">Tu tarjeta de fidelidad</p>
+                <p className="mt-1 text-sm text-muted">Guárdala en tu móvil y enseña el código en cada visita para sumar sellos.</p>
+                <div className="mt-4"><QrBox value={`${window.location.origin}/card/${cardToken}`} size={150} /></div>
+                <Link href={`/card/${cardToken}`}><Button variant="accent" className="mt-4 w-full">Abrir mi tarjeta</Button></Link>
+              </div>
+            )}
             <Button variant="secondary" className="mt-5" onClick={() => { setDone(false); setStep(0); setTime(""); }}>Hacer otra reserva</Button>
           </Card>
         ) : (

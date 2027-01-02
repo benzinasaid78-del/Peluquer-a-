@@ -1,13 +1,16 @@
 @import "tailwindcss";
 @theme {
-  --font-sans: var(--font-inter), ui-sans-system, system-ui, sans-serif;
+  --font-sans: var(--font-lora), Georgia, "Times New Roman", serif;
+  --font-serif: var(--font-lora), Georgia, "Times New Roman", serif;
   --color-ink: #18181b; --color-ink-2: #3f3f46; --color-muted: #71717a;
   --color-line: #e4e4e7; --color-surface: #ffffff; --color-canvas: #fafafa;
   --color-accent: #0f766e; --color-accent-soft: #f0fdfa;
   --shadow-card: 0 1px 2px rgb(0 0 0/.04), 0 1px 3px rgb(0 0 0/.03);
   --shadow-pop: 0 12px 32px -12px rgb(0 0 0/.18), 0 2px 8px rgb(0 0 0/.06);
 }
-body{background:var(--color-canvas);color:var(--color-ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+body{background:var(--color-canvas);color:var(--color-ink);font-family:var(--font-sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font:inherit}
+h1,h2,h3{letter-spacing:-.01em}
 ::selection{background:#99f6e4} *{scrollbar-width:thin;scrollbar-color:#d4d4d8 transparent}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}

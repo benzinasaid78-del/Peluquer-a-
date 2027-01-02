@@ -1,10 +1,11 @@
-import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, doc, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { lockIds, toMinutes, fmt } from "./availability";
 import type { Service, Shop } from "./types";
 import { newToken, phoneHash } from "./loyalty";
+import { displayData } from "./display";
 
-export interface NewBooking { shop?: Shop; shopId: string; staffId: string; service: Service; date: string; time: string; clientName: string; clientPhone: string; source: "public" | "manual"; }
+export interface NewBooking { shop?: Shop; shopId: string; staffId: string; staffName?: string; service: Service; date: string; time: string; clientName: string; clientPhone: string; source: "public" | "manual"; }
 /** Atomic: creates the booking + one slot-lock per 15 min. If any lock exists, the whole transaction fails => no double booking. */
 export async function createBooking(b: NewBooking): Promise<{ id: string; cardToken: string }> {
   const endMin = toMinutes(b.time) + b.service.durationMin;
@@ -37,6 +38,13 @@ export async function createBooking(b: NewBooking): Promise<{ id: string; cardTo
       stampsForReward: b.shop.loyaltyStampsForReward || 10, reward: b.shop.loyaltyReward || "Recompensa",
     });
   });
+  // Privacy-safe copy for the in-salon TV display. Best effort after the
+  // booking commits: until the displayBookings rules are published this
+  // simply does nothing, and the owner's panel backfills it later.
+  await setDoc(doc(db(), "displayBookings", bookingRef.id), displayData({
+    shopId: b.shopId, startAt: `${b.date}T${b.time}:00`, endAt: `${b.date}T${fmt(endMin)}:00`,
+    clientName: b.clientName, serviceName: b.service.name, status: "confirmed",
+  }, b.staffName ?? "")).catch(() => {});
   return { id: bookingRef.id, cardToken };
 }
 export async function cancelBooking(shopId: string, staffId: string, bookingId: string, date: string, time: string, durationMin: number): Promise<void> {
@@ -45,4 +53,6 @@ export async function cancelBooking(shopId: string, staffId: string, bookingId: 
     tx.update(doc(db(), "bookings", bookingId), { status: "cancelled" });
     for (const l of locks) tx.delete(doc(db(), "slotLocks", l.id));
   });
+  // Remove it from the salon TV display too (best effort, see createBooking).
+  await setDoc(doc(db(), "displayBookings", bookingId), { status: "cancelled" }, { merge: true }).catch(() => {});
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, Building2, CalendarOff, Copy, CreditCard, Palette, QrCode, Scissors, Settings2, Stamp, Trash2, TriangleAlert, UserRound } from "lucide-react";
+import { Bell, Building2, CalendarOff, Copy, CreditCard, MonitorPlay, Palette, QrCode, Scissors, Settings2, Stamp, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cleanSlug, slugError } from "@/lib/slug";
 import { Badge, Button, Card, CardHeader, Field, Input, Modal, Select, Toggle, cx } from "@/components/ui";
@@ -232,6 +232,19 @@ export default function Configuracion() {
               </Card>
               <Card><CardHeader title="Código QR de reservas" sub="Para el escaparate, el mostrador o tus redes." />
                 <div className="px-5 pb-5">{s.shop && <QrActions value={`${window.location.origin}/book/${s.shop.slug}`} title={s.shop.name} subtitle="Escanea y reserva tu cita" />}</div>
+              </Card>
+              <Card><CardHeader title="Pantalla del salón (TV)" sub="Citas de hoy en directo para el televisor del salón." />
+                <div className="space-y-3 px-5 pb-5 text-sm leading-relaxed text-ink-2">
+                  <p className="flex items-start gap-2"><MonitorPlay size={17} className="mt-0.5 shrink-0 text-accent" />
+                    Abre este enlace en el navegador de tu televisor o tablet y pulsa «Pantalla completa». Muestra quién está ahora, las siguientes citas de hoy y cuánto falta para cada una. Se actualiza sola con cada reserva, cancelación o cita completada, sin iniciar sesión y sin mostrar teléfonos (solo el nombre de pila).</p>
+                  {s.shop && <p className="break-all rounded-lg bg-canvas px-3 py-2 text-[13px]">{origin}/display/<b>{s.shop.slug}</b></p>}
+                  <div className="flex flex-wrap gap-2">
+                    {s.shop && <a href={`/display/${s.shop.slug}`} target="_blank" rel="noreferrer"><Button>Abrir pantalla</Button></a>}
+                    <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(`${origin}/display/${s.shop?.slug}`); s.toast("Enlace de la pantalla copiado"); }}>
+                      <Copy size={15} /> Copiar enlace
+                    </Button>
+                  </div>
+                </div>
               </Card>
             </div>
           )}

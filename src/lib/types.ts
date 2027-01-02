@@ -8,6 +8,8 @@ export interface Client { id: string; shopId: string; name: string; phone: strin
 export type BookingStatus = "pending" | "confirmed" | "cancelled" | "no_show" | "done";
 export interface Booking { id: string; shopId: string; staffId: string; serviceId: string; serviceName: string; clientName: string; clientPhone: string; startAt: string; endAt: string; status: BookingStatus; source: "public" | "manual"; priceEur?: number; createdAt?: unknown; }
 export interface SlotLock { id: string; shopId: string; staffId: string; startAt: string; endAt: string; bookingId: string; }
+/** Public, privacy-safe copy of a booking for the in-salon TV display (no phone). */
+export interface DisplayBooking { id: string; shopId: string; date: string; startAt: string; endAt: string; firstName: string; serviceName: string; staffName: string; status: BookingStatus; }
 export interface LoyaltyCard { id: string; shopId: string; phone?: string; phoneHash?: string; name: string; stamps: number; lastStampAt?: string; redemptions?: number; }
 export interface PublicCard { id: string; shopId: string; shopSlug: string; shopName: string; clientName: string; clientRef: string; phoneHash: string; stamps: number; stampsForReward: number; reward: string; }
 export interface LoyaltyStamp { id: string; shopId: string; phone: string; createdAt?: unknown; }

@@ -89,7 +89,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     const chosen = slots.find((s) => s.t === time && s.free); if (!chosen) return;
     setBusy(true); setMsg("");
     try {
-      if (!demo) { const r = await createBooking({ shop, shopId: shop.id, staffId: chosen.pid, service, date, time, clientName: name, clientPhone: phone, source: "public" }); setCardToken(r.cardToken); }
+      if (!demo) { const r = await createBooking({ shop, shopId: shop.id, staffId: chosen.pid, staffName: staff.find((x) => x.id === chosen.pid)?.name ?? "", service, date, time, clientName: name, clientPhone: phone, source: "public" }); setCardToken(r.cardToken); }
       setDone(true);
     } catch (e) {
       setMsg(e instanceof Error && e.message === "SLOT_TAKEN" ? "Esa hora acaba de ocuparse. Elige otra, por favor." : "No se pudo reservar. Inténtalo de nuevo.");

@@ -10,7 +10,7 @@ service cloud.firestore {
              && slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
              && !(slug in ['admin','login','dashboard','book','card','api','register',
                            'signup','signin','logout','settings','configuracion',
-                           'pelubenzi','www','app','help','soporte','support',
+                           'pelubenzi','display','www','app','help','soporte','support',
                            'pricing','precios','inicio','home']);
     }
     // Shops: public read (booking page), owner writes own shop only.
@@ -58,6 +58,24 @@ service cloud.firestore {
                     && request.resource.data.clientPhone.size() >= 6
                     && request.resource.data.clientPhone.size() < 20;
       allow read, update, delete: if shopOwner(resource.data.shopId);
+    }
+
+    // Salon TV display: privacy-safe copy of a booking (first name only, no
+    // phone), publicly readable so the TV needs no login. The public booking
+    // flow may create it only for a real confirmed booking of that shop;
+    // afterwards only the shop owner updates or deletes it.
+    match /displayBookings/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['shopId','date','startAt','endAt','firstName','serviceName','staffName','status'])
+                    && request.resource.data.firstName is string
+                    && request.resource.data.firstName.size() > 0
+                    && request.resource.data.firstName.size() <= 30
+                    && (shopOwner(request.resource.data.shopId)
+                        || (request.resource.data.status == 'confirmed'
+                            && exists(/databases/$(database)/documents/bookings/$(id))
+                            && get(/databases/$(database)/documents/bookings/$(id)).data.shopId == request.resource.data.shopId
+                            && get(/databases/$(database)/documents/bookings/$(id)).data.status == 'confirmed'));
+      allow update, delete: if shopOwner(resource.data.shopId);
     }
 
     // Public loyalty card: readable only by its unguessable token (get, never list).

@@ -1,7 +1,7 @@
 // Booking-link slug rules, shared by shop creation and slug changes.
 export const RESERVED_SLUGS = new Set([
   "admin", "login", "dashboard", "book", "card", "api", "register", "signup",
-  "signin", "logout", "settings", "configuracion", "pelubenzi", "www", "app",
+  "signin", "logout", "settings", "configuracion", "pelubenzi", "display", "www", "app",
   "help", "soporte", "support", "pricing", "precios", "inicio", "home",
 ]);
 

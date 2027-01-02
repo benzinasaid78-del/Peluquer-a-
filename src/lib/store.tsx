@@ -9,6 +9,7 @@ import { defaultDays, demoBookings, demoClients, demoServices, demoShop, demoSta
 import type { Booking, BookingStatus, Client, Closure, DayHours, LoyaltyCard, Service, Shop, Staff } from "./types";
 import { cleanPhone, newToken, phoneHash } from "./loyalty";
 import { cleanSlug, slugError } from "./slug";
+import { displayData } from "./display";
 import { Toasts } from "@/components/ui";
 
 export interface Store {
@@ -56,6 +57,21 @@ async function ensurePublicCard(shop: Shop, name: string, phone: string, hash: s
   return token;
 }
 
+
+// Backfill the privacy-safe TV display copies for today onwards, so bookings
+// made before the display existed (or before its rules were published) show
+// up as soon as the owner opens the panel. Throttled; failures are silent.
+let lastDisplaySync = 0;
+async function syncDisplay(shopId: string, bookings: Booking[], staff: Staff[]) {
+  if (Date.now() - lastDisplaySync < 60_000) return;
+  lastDisplaySync = Date.now();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Madrid" });
+  const names = new Map(staff.map((x) => [x.id, x.name]));
+  await Promise.all(bookings
+    .filter((b) => b.startAt.slice(0, 10) >= today)
+    .map((b) => setDoc(doc(db(), "displayBookings", b.id), displayData(b, names.get(b.staffId) ?? ""), { merge: true }).catch(() => {})));
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const demo = !firebaseConfigured;
   const [loading, setLoading] = useState(!demo);
@@ -88,6 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setLoyalty(loy.map((l) => ({ ...l, phone: l.phone ?? (l.phoneHash ? byHash.get(l.phoneHash) : undefined) })));
     setBookings(bk.sort((a, b) => a.startAt.localeCompare(b.startAt)));
     if (oh[0]) setDays(oh[0].days);
+    void syncDisplay(shopId, bk, st);
   }, []);
 
   // Live bookings: new public reservations appear in the open panel at once
@@ -146,7 +163,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toast("Reserva creada"); return true;
       }
       try {
-        const { id } = await createBooking({ shop, shopId: shop.id, staffId: person.id, service, date: b.date, time: b.time, clientName: b.name, clientPhone: b.phone, source: "manual" });
+        const { id } = await createBooking({ shop, shopId: shop.id, staffId: person.id, staffName: person.name, service, date: b.date, time: b.time, clientName: b.name, clientPhone: b.phone, source: "manual" });
         await stubReminderProvider.schedule(shop.id, id, b.phone, `${b.date}T${b.time}:00`).catch(() => {});
         toast("Reserva creada"); await refresh(shop.id); return true;
       } catch { toast("Esa hora está ocupada"); return false; }
@@ -157,7 +174,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s === "cancelled") {
         const service = services.find((x) => x.id === b.serviceId);
         await cancelBooking(shop.id, b.staffId, b.id, b.startAt.slice(0, 10), b.startAt.slice(11, 16), service?.durationMin ?? 30);
-      } else await updateDoc(doc(db(), "bookings", b.id), { status: s });
+      } else {
+        await updateDoc(doc(db(), "bookings", b.id), { status: s });
+        // Keep the salon TV display in step (best effort until rules are published).
+        await setDoc(doc(db(), "displayBookings", b.id),
+          displayData({ ...b, status: s }, staff.find((x) => x.id === b.staffId)?.name ?? ""), { merge: true }).catch(() => {});
+      }
       toast("Reserva actualizada"); await refresh(shop.id);
     },
     async saveService(s) {

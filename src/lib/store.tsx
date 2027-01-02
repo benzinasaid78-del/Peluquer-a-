@@ -242,13 +242,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const old = await tx.get(oldRef);
           tx.set(idxRef, { shopId: shop.id, ownerUid: shop.ownerUid });
           if (old.exists() && old.data().shopId === shop.id) tx.delete(oldRef);
-          tx.update(doc(db(), "shops", shop.id), { slug: clean });
+          tx.update(doc(db(), "shops", shop.id), { slug: clean, previousSlugs: [...new Set([...(shop.previousSlugs ?? []), shop.slug])] });
         });
       } catch (e) {
         if (e instanceof Error && e.message === "slug-taken") return { ok: false, error: takenMsg };
         // Rules without slugIndex yet: fall back to the checked update above.
         // Publishing the updated firestore.rules makes the claim atomic.
-        await updateDoc(doc(db(), "shops", shop.id), { slug: clean });
+        await updateDoc(doc(db(), "shops", shop.id), { slug: clean, previousSlugs: [...new Set([...(shop.previousSlugs ?? []), shop.slug])] });
       }
       setShop({ ...shop, slug: clean });
       return { ok: true };

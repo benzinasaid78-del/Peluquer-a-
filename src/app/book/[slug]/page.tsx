@@ -3,6 +3,7 @@ import { use, useEffect, useMemo, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, Brush, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Hand, MapPin, Palette, Phone, Scissors, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
+import { findShopBySlug } from "@/lib/shop-lookup";
 import { createBooking } from "@/lib/booking";
 import { daySlots, dateKey, slotInterval } from "@/lib/availability";
 import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
@@ -55,9 +56,9 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
   useEffect(() => {
     if (demo) return;
     (async () => {
-      const snap = await getDocs(query(collection(db(), "shops"), where("slug", "==", slug)));
-      if (snap.empty) { setMsg("Salón no encontrado."); return; }
-      const s = { id: snap.docs[0].id, ...snap.docs[0].data() } as Shop; setShop(s);
+      const s = await findShopBySlug(slug);
+      if (!s) { setMsg("Este enlace ya no existe. Pide al salón su enlace actual de reservas."); return; }
+      setShop(s);
       const [sv, st, oh, cl, lk] = await Promise.all([load<Service>("services", s.id), load<Staff>("staff", s.id), load<OpeningHours>("openingHours", s.id), load<Closure>("closures", s.id), load<SlotLock>("slotLocks", s.id)]);
       setServices(sv.filter((x) => x.active)); setStaff(st.filter((x) => x.active));
       setHours(oh[0] ?? null); setClosures(cl); setLocks(lk);

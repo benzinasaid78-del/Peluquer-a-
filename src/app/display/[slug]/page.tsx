@@ -1,10 +1,11 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
-import { collection, getDocs, onSnapshot, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { CalendarCheck2, Clock3, Maximize, Scissors, UserRound } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
 import { demoBookings, demoShop, demoStaff } from "@/lib/demo";
 import { displayData } from "@/lib/display";
+import { findShopBySlug } from "@/lib/shop-lookup";
 import { QrBox } from "@/components/qr";
 import type { DisplayBooking, Shop } from "@/lib/types";
 
@@ -66,19 +67,18 @@ export default function DisplayPage({ params }: { params: Promise<{ slug: string
       return;
     }
     let unsub = () => {};
-    getDocs(query(collection(db(), "shops"), where("slug", "==", slug)))
-      .then((snap) => {
-        if (snap.empty) { setError("No encontramos este salón. Revisa el enlace de la pantalla."); return; }
-        const s = { id: snap.docs[0].id, ...snap.docs[0].data() } as Shop;
+    findShopBySlug(slug)
+      .then((s) => {
+        if (!s) { setError("not-found"); return; }
         setShop(s);
         // Live: new, cancelled or completed bookings appear without reloading.
         unsub = onSnapshot(
           query(collection(db(), "displayBookings"), where("shopId", "==", s.id)),
           (qs) => setRows(qs.docs.map((d) => ({ id: d.id, ...d.data() }) as DisplayBooking)),
-          () => setError("La pantalla aún no está activada en este salón."),
+          () => setError("not-activated"),
         );
       })
-      .catch(() => setError("No pudimos cargar la pantalla. Revisa la conexión del televisor."));
+      .catch(() => setError("connection"));
     return () => unsub();
   }, [demo, slug]);
 
@@ -96,8 +96,21 @@ export default function DisplayPage({ params }: { params: Promise<{ slug: string
   const dateLabel = new Date(now.date + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
 
   if (!shop) return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#eef4f2] p-8 text-center">
-      <p className="max-w-md text-2xl text-ink-2">{error || "Cargando la pantalla del salón…"}</p>
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#eef4f2] p-8 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0f766e] text-white"><Scissors size={26} /></span>
+      {error === "not-found" ? (
+        <>
+          <p className="max-w-xl text-3xl font-semibold text-ink">Este enlace ya no existe</p>
+          <p className="max-w-xl text-xl text-ink-2">El salón cambió su enlace de reservas, así que esta dirección antigua dejó de funcionar. Abre PeluBenzi en tu móvil, entra en Configuración → Fidelidad y QR → «Pantalla del salón (TV)» y abre o copia el enlace actual.</p>
+        </>
+      ) : error === "connection" ? (
+        <>
+          <p className="max-w-xl text-3xl font-semibold text-ink">Sin conexión con el salón</p>
+          <p className="max-w-xl text-xl text-ink-2">Revisa la conexión a internet del televisor y recarga esta página.</p>
+        </>
+      ) : (
+        <p className="max-w-md text-2xl text-ink-2">Cargando la pantalla del salón…</p>
+      )}
     </main>
   );
 
@@ -179,7 +192,7 @@ export default function DisplayPage({ params }: { params: Promise<{ slug: string
               )}
             </ul>
           )}
-          {error && <p className="mt-3 text-center text-base text-amber-700">{error}</p>}
+          {error === "not-activated" && <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-center text-lg text-amber-800">Pantalla aún no activada: el dueño debe publicar las reglas de Firestore y abrir su panel una vez. Las reservas de hoy aparecerán aquí automáticamente.</p>}
         </div>
       </section>
 

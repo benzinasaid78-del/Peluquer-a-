@@ -26,7 +26,7 @@ const ACCENTS = [{ name: "Verde azulado", value: "#0f766e" }, { name: "Negro", v
 export default function Configuracion() {
   const s = useStore();
   const [section, setSection] = useState<Section>("negocio");
-  const [shop, setShop] = useState({ name: s.shop?.name ?? "", phone: s.shop?.phone ?? "", address: s.shop?.address ?? "", loyaltyStampsForReward: s.shop?.loyaltyStampsForReward ?? 10, loyaltyReward: s.shop?.loyaltyReward ?? "", loyaltyAbsenceWeeks: s.shop?.loyaltyAbsenceWeeks ?? 4 });
+  const [shop, setShop] = useState({ name: s.shop?.name ?? "", phone: s.shop?.phone ?? "", address: s.shop?.address ?? "", loyaltyStampsForReward: s.shop?.loyaltyStampsForReward ?? 10, loyaltyReward: s.shop?.loyaltyReward ?? "", loyaltyAbsenceWeeks: s.shop?.loyaltyAbsenceWeeks ?? 4, slotIntervalMinutes: s.shop?.slotIntervalMinutes ?? 60 });
   const [days, setDays] = useState<DayHours[]>(s.days);
   const [closure, setClosure] = useState({ date: "", reason: "" });
   const [accent, setAccent] = useState(ACCENTS[0].value);
@@ -94,6 +94,18 @@ export default function Configuracion() {
                   })}
                 </div>
                 <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={() => s.saveDays(days)}>Guardar horario</Button></div>
+              </Card>
+              <Card className="mt-4">
+                <CardHeader title="Intervalo entre reservas" sub="Cada cuánto puede empezar una cita nueva en tu página de reservas." />
+                <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">
+                  <Field label="Tiempo entre inicios de cita" hint="Si tardas una hora con cada cliente, déjalo en 60 minutos: las horas ofrecidas serán 10:00, 11:00, 12:00…">
+                    <Select value={shop.slotIntervalMinutes} onChange={(e) => setShop({ ...shop, slotIntervalMinutes: Number(e.target.value) })}>
+                      {[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m === 60 ? "60 minutos (1 hora)" : m === 90 ? "90 minutos (1 h 30)" : m === 120 ? "120 minutos (2 horas)" : `${m} minutos`}</option>)}
+                    </Select>
+                  </Field>
+                  <p className="self-end pb-2 text-[13px] leading-relaxed text-muted">La duración de cada servicio se sigue respetando: un servicio de 90 minutos ocupará su tiempo completo aunque el intervalo sea de 60.</p>
+                </div>
+                <div className="flex justify-end border-t border-line px-5 py-3.5"><Button onClick={() => s.saveShop({ slotIntervalMinutes: shop.slotIntervalMinutes })}>Guardar intervalo</Button></div>
               </Card>
               <Card className="mt-4">
                 <CardHeader title="Vacaciones y cierres" sub="Días en los que no se aceptan reservas." />

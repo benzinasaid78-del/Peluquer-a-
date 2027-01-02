@@ -1,4 +1,4 @@
-export interface Shop { id: string; shopId: string; ownerUid: string; name: string; slug: string; phone?: string; address?: string; timezone: string; loyaltyStampsForReward: number; loyaltyReward: string; loyaltyAbsenceWeeks?: number; createdAt?: unknown; }
+export interface Shop { id: string; shopId: string; ownerUid: string; name: string; slug: string; phone?: string; address?: string; timezone: string; loyaltyStampsForReward: number; loyaltyReward: string; loyaltyAbsenceWeeks?: number; slotIntervalMinutes?: number; createdAt?: unknown; }
 export interface Staff { id: string; shopId: string; name: string; active: boolean; role?: string; serviceIds?: string[]; }
 export interface Service { id: string; shopId: string; name: string; durationMin: number; priceEur: number; active: boolean; category?: string; }
 export interface DayHours { day: number; open: string; close: string; breakStart?: string; breakEnd?: string; closed: boolean; }

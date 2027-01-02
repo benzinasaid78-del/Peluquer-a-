@@ -106,7 +106,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (demo || !user) return;
       const clean = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
       const ref = doc(collection(db(), "shops"));
-      const data = { shopId: ref.id, ownerUid: user.uid, name: name.trim(), slug: clean, timezone: "Europe/Madrid", loyaltyStampsForReward: 10, loyaltyReward: "Corte gratis", loyaltyAbsenceWeeks: 4 };
+      const data = { shopId: ref.id, ownerUid: user.uid, name: name.trim(), slug: clean, timezone: "Europe/Madrid", loyaltyStampsForReward: 10, loyaltyReward: "Corte gratis", loyaltyAbsenceWeeks: 4, slotIntervalMinutes: 60 };
       await setDoc(ref, data);
       await setDoc(doc(db(), "openingHours", ref.id), { shopId: ref.id, days: defaultDays });
       setShop({ id: ref.id, ...data }); await refresh(ref.id);

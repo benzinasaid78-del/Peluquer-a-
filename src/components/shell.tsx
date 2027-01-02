@@ -47,7 +47,7 @@ export function NewBookingModal({ open, onClose }: { open: boolean; onClose: () 
         <Field label="Servicio"><Select value={form.serviceId} onChange={(e) => setForm({ ...form, serviceId: e.target.value })}>{s.services.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name} · {x.durationMin} min · {x.priceEur} €</option>)}</Select></Field>
         <Field label="Empleado"><Select value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })}>{s.staff.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
         <Field label="Fecha"><Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-        <Field label="Hora"><Input type="time" step={900} value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></Field>
+        <Field label="Hora"><Input type="time" step={(s.shop?.slotIntervalMinutes ?? 60) * 60} value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></Field>
       </div>
       <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={submit}>{busy ? "Guardando…" : "Crear reserva"}</Button></div>
     </Modal>

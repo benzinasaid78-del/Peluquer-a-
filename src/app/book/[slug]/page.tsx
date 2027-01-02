@@ -4,7 +4,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, Brush, CalendarCheck2, Check, ChevronLeft, ChevronRight, Clock3, Hand, MapPin, Palette, Phone, Scissors, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { db, firebaseConfigured } from "@/lib/firebase";
 import { createBooking } from "@/lib/booking";
-import { daySlots, dateKey } from "@/lib/availability";
+import { daySlots, dateKey, slotInterval } from "@/lib/availability";
 import { defaultDays, demoServices, demoShop, demoStaff } from "@/lib/demo";
 import { Avatar, Button, Card, Field, Input, Skeleton, cx } from "@/components/ui";
 import { QrBox } from "@/components/qr";
@@ -71,13 +71,13 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     const day = hours.days.find((d) => d.day === new Date(date + "T12:00:00").getDay());
     const people = staffId === "any" ? staff : staff.filter((s) => s.id === staffId);
     const map = new Map<string, { pid: string; free: boolean }>();
-    for (const p of people) for (const s of daySlots(date, day, closures, locks, p.id, service.durationMin)) {
+    for (const p of people) for (const s of daySlots(date, day, closures, locks, p.id, service.durationMin, slotInterval(shop))) {
       const cur = map.get(s.t);
       if (!cur) map.set(s.t, { pid: p.id, free: s.free });
       else if (s.free && !cur.free) map.set(s.t, { pid: p.id, free: true });
     }
     return [...map.entries()].sort().map(([t, v]) => ({ t, pid: v.pid, free: v.free }));
-  }, [service, hours, date, staffId, staff, closures, locks]);
+  }, [service, hours, date, staffId, staff, closures, locks, shop]);
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(); d.setDate(d.getDate() + weekOffset * 7 + i);

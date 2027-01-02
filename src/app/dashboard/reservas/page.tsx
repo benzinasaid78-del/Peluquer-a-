@@ -1,0 +1,71 @@
+"use client";
+import { useMemo, useState } from "react";
+import { CalendarRange, Check, MoreHorizontal, Plus, Search, X } from "lucide-react";
+import { eur, fmtDate, statusMeta, useStore } from "@/lib/store";
+import { Avatar, Badge, Button, Card, Dropdown, EmptyState, Input, MenuItem, Pagination, Select, tdCls, thCls } from "@/components/ui";
+import { NewBookingModal, PageHead } from "@/components/shell";
+import type { BookingStatus } from "@/lib/types";
+
+const PAGE = 10;
+export default function Reservas() {
+  const s = useStore();
+  const [q, setQ] = useState(""); const [date, setDate] = useState("");
+  const [staffId, setStaffId] = useState("all"); const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1); const [newOpen, setNewOpen] = useState(false);
+  const staffName = (id: string) => s.staff.find((x) => x.id === id)?.name ?? "—";
+  const price = (b: (typeof s.bookings)[number]) => b.priceEur ?? s.services.find((x) => x.id === b.serviceId)?.priceEur ?? 0;
+  const filtered = useMemo(() => s.bookings.filter((b) =>
+    (!q || b.clientName.toLowerCase().includes(q.toLowerCase()) || b.clientPhone.includes(q) || b.serviceName.toLowerCase().includes(q.toLowerCase())) &&
+    (!date || b.startAt.startsWith(date)) && (staffId === "all" || b.staffId === staffId) && (status === "all" || b.status === status)
+  ).sort((a, b) => b.startAt.localeCompare(a.startAt)), [s.bookings, q, date, staffId, status]);
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
+  const rows = filtered.slice((page - 1) * PAGE, page * PAGE);
+  const act = (b: (typeof rows)[number], st: BookingStatus) => s.setBookingStatus(b, st);
+
+  return (
+    <div className="anim-rise">
+      <PageHead title="Reservas" sub={`${filtered.length} reservas en total`} action={<Button onClick={() => setNewOpen(true)}><Plus size={16} /> Nueva reserva</Button>} />
+      <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <span className="relative min-w-52 flex-1 sm:max-w-xs"><Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" /><Input className="pl-8" placeholder="Buscar cliente, teléfono o servicio…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></span>
+          <Input type="date" className="w-44" value={date} onChange={(e) => { setDate(e.target.value); setPage(1); }} />
+          <Select className="w-44" value={staffId} onChange={(e) => { setStaffId(e.target.value); setPage(1); }}><option value="all">Todos los empleados</option>{s.staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
+          <Select className="w-40" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+            <option value="all">Todos los estados</option><option value="pending">Pendiente</option><option value="confirmed">Confirmada</option><option value="done">Completada</option><option value="cancelled">Cancelada</option><option value="no_show">No vino</option>
+          </Select>
+          {(q || date || staffId !== "all" || status !== "all") && <Button variant="ghost" onClick={() => { setQ(""); setDate(""); setStaffId("all"); setStatus("all"); }}><X size={15} /> Limpiar</Button>}
+        </div>
+        {rows.length === 0 ? <EmptyState icon={<CalendarRange size={20} />} title="Sin reservas" sub="Ninguna reserva coincide con los filtros." /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse">
+              <thead><tr className="border-b border-line bg-zinc-50/60">{["Cliente", "Servicio", "Empleado", "Fecha", "Hora", "Precio", "Estado", ""].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((b) => (
+                  <tr key={b.id} className="border-b border-zinc-100 transition last:border-0 hover:bg-zinc-50">
+                    <td className={tdCls}><span className="flex items-center gap-2.5"><Avatar name={b.clientName} size={30} /><span><span className="block font-medium">{b.clientName}</span><span className="block text-xs text-muted">{b.clientPhone}</span></span></span></td>
+                    <td className={tdCls}>{b.serviceName}</td>
+                    <td className={tdCls}>{staffName(b.staffId)}</td>
+                    <td className={`${tdCls} capitalize`}>{fmtDate(b.startAt.slice(0, 10))}</td>
+                    <td className={`${tdCls} tabular-nums`}>{b.startAt.slice(11, 16)}</td>
+                    <td className={`${tdCls} font-medium tabular-nums`}>{eur(price(b))}</td>
+                    <td className={tdCls}><Badge tone={statusMeta[b.status].tone} dot>{statusMeta[b.status].label}</Badge></td>
+                    <td className={`${tdCls} text-right`}>
+                      <Dropdown trigger={<span className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-zinc-100 hover:text-ink"><MoreHorizontal size={17} /></span>}>
+                        {b.status === "pending" && <MenuItem onClick={() => act(b, "confirmed")}><Check size={15} /> Confirmar</MenuItem>}
+                        {b.status !== "done" && b.status !== "cancelled" && <MenuItem onClick={() => act(b, "done")}><Check size={15} /> Marcar completada</MenuItem>}
+                        {b.status !== "no_show" && b.status !== "cancelled" && <MenuItem onClick={() => act(b, "no_show")}>No se presentó</MenuItem>}
+                        {b.status !== "cancelled" && <MenuItem danger onClick={() => act(b, "cancelled")}><X size={15} /> Cancelar reserva</MenuItem>}
+                      </Dropdown>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pagination page={page} pages={pages} onPage={setPage} />
+      </Card>
+      <NewBookingModal open={newOpen} onClose={() => setNewOpen(false)} />
+    </div>
+  );
+}

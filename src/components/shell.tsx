@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { BarChart3, Bell, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Menu, Plus, Scissors, Search, Settings, Sparkles, Stamp, Users, UserRound, X } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BarChart3, Bell, BellRing, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, CreditCard, Home, LogOut, Menu, Plus, Scissors, Search, Settings, Sparkles, Stamp, Users, UserRound, Volume2, VolumeX, X } from "lucide-react";
+import { fmtDate, useStore } from "@/lib/store";
+import type { Booking } from "@/lib/types";
 import { Avatar, Badge, Button, Dropdown, IconButton, Input, MenuItem, Modal, Field, Select, cx } from "./ui";
 import { dateKey } from "@/lib/availability";
 
@@ -18,6 +19,17 @@ export const NAV = [
   { href: "/dashboard/estadisticas", label: "Estadísticas", icon: BarChart3 },
   { href: "/dashboard/configuracion", label: "Configuración", icon: Settings },
 ];
+
+/** Booking creation time in ms (Firestore Timestamp, ISO string or number). */
+function createdMs(b: Booking): number {
+  const c = b.createdAt as { toMillis?: () => number; seconds?: number } | string | number | null | undefined;
+  if (!c) return 0;
+  if (typeof c === "number") return c;
+  if (typeof c === "string") return Date.parse(c) || 0;
+  if (typeof c.toMillis === "function") return c.toMillis();
+  if (typeof c.seconds === "number") return c.seconds * 1000;
+  return 0;
+}
 
 export function Logo({ dark }: { dark?: boolean }) {
   return (
@@ -69,6 +81,135 @@ export default function Shell({ children }: { children: ReactNode }) {
     ...s.services.filter((x) => x.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((x) => ({ label: x.name, sub: `${x.durationMin} min · ${x.priceEur} €`, href: "/dashboard/servicios" })),
     ...s.staff.filter((x) => x.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((x) => ({ label: x.name, sub: x.role ?? "", href: "/dashboard/empleados" })),
   ] : [];
+
+  // --- New-booking alerts: sound + card + bell counter, in-panel only ---
+  const [unseen, setUnseen] = useState<Booking[]>([]);
+  const [alertCards, setAlertCards] = useState<{ id: string; bookings: Booking[] }[]>([]);
+  const [soundOn, setSoundOn] = useState(true);
+  const [audioReady, setAudioReady] = useState(false);
+  const audioRef = useRef<AudioContext | null>(null);
+  const pendingSoundRef = useRef(false);
+  const soundOnRef = useRef(true);
+  const initShopRef = useRef<string | null>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const lastSeenRef = useRef(0);
+
+  useEffect(() => {
+    const on = window.localStorage.getItem("pelubenzi:alertSound") !== "off";
+    setSoundOn(on); soundOnRef.current = on;
+  }, []);
+
+  const playNotes = useCallback(() => {
+    const ctx = audioRef.current;
+    if (!ctx || ctx.state !== "running") return false;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 12;
+    const master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(comp); comp.connect(ctx.destination);
+    // Three clear rising tones, twice: loud enough to hear across the salon.
+    [0, 0.95].forEach((round) => {
+      [784, 1046.5, 1318.5].forEach((freq, i) => {
+        const t = ctx.currentTime + round + i * 0.22;
+        const osc = ctx.createOscillator(); osc.type = "triangle"; osc.frequency.value = freq;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        osc.connect(g); g.connect(master);
+        osc.start(t); osc.stop(t + 0.32);
+      });
+    });
+    return true;
+  }, []);
+
+  const ensureAudio = useCallback(async () => {
+    try {
+      if (!audioRef.current) audioRef.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      if (audioRef.current.state !== "running") await audioRef.current.resume();
+      const ok = audioRef.current.state === "running";
+      setAudioReady(ok);
+      return ok;
+    } catch { return false; }
+  }, []);
+
+  const playAlert = useCallback(() => {
+    if (!soundOnRef.current) return;
+    try { navigator.vibrate?.([200, 100, 200]); } catch { /* no vibrate */ }
+    void ensureAudio().then((ok) => {
+      if (ok) { pendingSoundRef.current = false; playNotes(); }
+      else pendingSoundRef.current = true; // plays on the owner's first tap
+    });
+  }, [ensureAudio, playNotes]);
+
+  // Browsers block sound before a user gesture: unlock on first tap/key,
+  // and if an alert arrived meanwhile, play it then so it never passes silently.
+  useEffect(() => {
+    const unlock = () => {
+      const shouldPlay = pendingSoundRef.current;
+      void ensureAudio().then((ok) => {
+        if (ok && shouldPlay && soundOnRef.current) { pendingSoundRef.current = false; playNotes(); }
+      });
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  }, [ensureAudio, playNotes]);
+
+  const shopId = s.shop?.id;
+  useEffect(() => {
+    if (!shopId || s.loading) return;
+    const key = `pelubenzi:lastSeenBookingAt:${shopId}`;
+    const isAlertable = (b: Booking) => b.source === "public" && b.status !== "cancelled" && createdMs(b) > lastSeenRef.current;
+    if (initShopRef.current !== shopId) {
+      initShopRef.current = shopId;
+      seenIdsRef.current = new Set(s.bookings.map((b) => b.id));
+      const stored = window.localStorage.getItem(key);
+      if (stored === null) {
+        // First activation ever: existing bookings count as already seen,
+        // alerts start from now instead of flooding the owner.
+        lastSeenRef.current = Math.max(Date.now(), ...s.bookings.map(createdMs));
+        window.localStorage.setItem(key, String(lastSeenRef.current));
+        return;
+      }
+      lastSeenRef.current = Number(stored) || 0;
+      const fresh = s.bookings.filter(isAlertable).sort((a, b) => createdMs(b) - createdMs(a));
+      if (fresh.length) {
+        setUnseen(fresh);
+        setAlertCards([{ id: `open-${Date.now()}`, bookings: fresh }]);
+        playAlert();
+      }
+      return;
+    }
+    const fresh = s.bookings.filter((b) => !seenIdsRef.current.has(b.id) && isAlertable(b))
+      .sort((a, b) => createdMs(b) - createdMs(a));
+    s.bookings.forEach((b) => seenIdsRef.current.add(b.id));
+    if (fresh.length) {
+      setUnseen((prev) => [...fresh, ...prev.filter((p) => !fresh.some((f) => f.id === p.id))]);
+      setAlertCards((prev) => [{ id: fresh.map((f) => f.id).join("-"), bookings: fresh }, ...prev].slice(0, 3));
+      playAlert();
+    }
+  }, [shopId, s.loading, s.bookings, playAlert]);
+
+  const markSeen = useCallback(() => {
+    if (shopId) {
+      lastSeenRef.current = Math.max(Date.now(), lastSeenRef.current, ...s.bookings.map(createdMs));
+      window.localStorage.setItem(`pelubenzi:lastSeenBookingAt:${shopId}`, String(lastSeenRef.current));
+    }
+    setUnseen([]); setAlertCards([]);
+    router.push("/dashboard/reservas");
+  }, [shopId, s.bookings, router]);
+
+  const toggleSound = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const on = !soundOn;
+    setSoundOn(on); soundOnRef.current = on;
+    window.localStorage.setItem("pelubenzi:alertSound", on ? "on" : "off");
+    if (on) void ensureAudio().then((ok) => { if (ok) playNotes(); });
+    else pendingSoundRef.current = false;
+  };
+
+  const staffName = (b: Booking) => s.staff.find((x) => x.id === b.staffId)?.name ?? "";
+  const bookingLine = (b: Booking) => `${b.serviceName}${staffName(b) ? ` · ${staffName(b)}` : ""} · ${fmtDate(b.startAt.slice(0, 10))} · ${b.startAt.slice(11, 16)}`;
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
   useEffect(() => {
@@ -145,11 +286,40 @@ export default function Shell({ children }: { children: ReactNode }) {
             <Search size={15} /> Buscar… <kbd className="rounded border border-line bg-surface px-1 text-[10px] font-medium">⌘K</kbd>
           </button>
           <IconButton label="Buscar" className="sm:hidden" onClick={() => setSearchOpen(true)}><Search size={18} /></IconButton>
-          <Dropdown trigger={<span className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-zinc-100 hover:text-ink"><Bell size={18} />{pending > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-surface" />}</span>}>
-            <div className="w-64 px-2.5 py-2">
+          <Dropdown trigger={<span className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-zinc-100 hover:text-ink"><Bell size={18} />{unseen.length > 0
+            ? <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-surface">{unseen.length > 9 ? "9+" : unseen.length}</span>
+            : pending > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-surface" />}</span>}>
+            <div className="w-72 px-2.5 py-2">
               <p className="text-sm font-semibold">Notificaciones</p>
-              <p className="mt-1 text-[13px] text-muted">{pending > 0 ? `Tienes ${pending} reserva(s) pendiente(s) de confirmar.` : "Sin novedades. Todo en orden."}</p>
-              {pending > 0 && <Button variant="secondary" className="mt-2 w-full" onClick={() => router.push("/dashboard/reservas")}>Ver reservas</Button>}
+              {unseen.length > 0 ? (
+                <>
+                  <p className="mt-1 text-[13px] font-medium text-red-600">{unseen.length === 1 ? "1 reserva nueva sin ver" : `${unseen.length} reservas nuevas sin ver`}</p>
+                  <div className="mt-2 space-y-2">
+                    {unseen.slice(0, 5).map((b) => (
+                      <div key={b.id} className="rounded-lg bg-zinc-50 px-2.5 py-2">
+                        <p className="text-[13px] font-semibold">{b.clientName}</p>
+                        <p className="text-xs text-muted">{bookingLine(b)}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <Button className="mt-2.5 w-full" onClick={markSeen}>Ver reservas</Button>
+                </>
+              ) : (
+                <p className="mt-1 text-[13px] text-muted">{pending > 0 ? `Tienes ${pending} reserva(s) pendiente(s) de confirmar.` : "Sin novedades. Todo en orden."}</p>
+              )}
+              {pending > 0 && unseen.length === 0 && <Button variant="secondary" className="mt-2 w-full" onClick={() => router.push("/dashboard/reservas")}>Ver reservas</Button>}
+              <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
+                <span className="flex items-center gap-1.5 text-[13px] text-ink-2">{soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />} Sonido de aviso</span>
+                <button onClick={toggleSound} className={cx("cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition", soundOn ? "bg-teal-50 text-teal-800" : "bg-zinc-100 text-muted")}>
+                  {soundOn ? "Activado" : "Silenciado"}
+                </button>
+              </div>
+              {soundOn && !audioReady && (
+                <button onClick={(e) => { e.stopPropagation(); void ensureAudio().then((ok) => { if (ok) { pendingSoundRef.current = false; playNotes(); } }); }}
+                  className="mt-2 w-full cursor-pointer rounded-lg bg-amber-50 px-2.5 py-2 text-[13px] font-medium text-amber-800 transition hover:bg-amber-100">
+                  Activar sonido
+                </button>
+              )}
             </div>
           </Dropdown>
           <Dropdown trigger={<span className="flex items-center gap-1 rounded-full p-0.5 transition hover:bg-zinc-100"><Avatar name={s.ownerName} size={30} /><ChevronDown size={14} className="text-muted" /></span>}>
@@ -246,6 +416,37 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </div>
       </nav>
+
+      {/* New-booking alert cards: tap to open Reservas and clear the counter */}
+      {alertCards.length > 0 && (
+        <div className="fixed inset-x-3 bottom-20 z-[70] space-y-2 sm:inset-x-auto sm:right-5 sm:w-96 md:bottom-6" role="alert" aria-live="assertive">
+          {alertCards.map((card) => (
+            <div key={card.id} onClick={markSeen}
+              className="anim-toast relative cursor-pointer rounded-2xl border border-teal-700/30 bg-zinc-900 p-4 pr-11 text-white shadow-pop transition active:scale-[0.99]">
+              <button aria-label="Cerrar aviso" onClick={(e) => { e.stopPropagation(); setAlertCards((p) => p.filter((c) => c.id !== card.id)); }}
+                className="absolute right-2 top-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white">
+                <X size={16} />
+              </button>
+              <p className="flex items-center gap-2 text-[15px] font-semibold">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-500/20 text-teal-300"><BellRing size={17} /></span>
+                {card.bookings.length === 1 ? "¡Nueva reserva!" : `¡${card.bookings.length} reservas nuevas!`}
+              </p>
+              <div className="mt-2 space-y-1.5">
+                {card.bookings.slice(0, 3).map((b) => (
+                  <p key={b.id} className="text-sm leading-snug">
+                    <span className="font-semibold">{b.clientName}</span>
+                    <span className="block text-[13px] text-white/70">{bookingLine(b)}</span>
+                  </p>
+                ))}
+                {card.bookings.length > 3 && <p className="text-[13px] text-white/70">y {card.bookings.length - 3} más…</p>}
+              </div>
+              <p className="mt-2.5 text-xs font-medium text-teal-300">
+                {soundOn && !audioReady ? "Toca para activar el sonido y ver las reservas" : "Toca para ver las reservas"}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <NewBookingModal open={newOpen} onClose={() => setNewOpen(false)} />
       <Modal open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar" sub="Clientes, servicios y empleados.">

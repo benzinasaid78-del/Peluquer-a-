@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "./firebase";
 import { createBooking, cancelBooking } from "./booking";
 import { stubReminderProvider } from "./reminders";
@@ -89,6 +89,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setBookings(bk.sort((a, b) => a.startAt.localeCompare(b.startAt)));
     if (oh[0]) setDays(oh[0].days);
   }, []);
+
+  // Live bookings: new public reservations appear in the open panel at once
+  // (this is what powers the new-booking sound alert in the shell).
+  const shopId = shop?.id;
+  useEffect(() => {
+    if (demo || !shopId) return;
+    return onSnapshot(
+      query(collection(db(), "bookings"), where("shopId", "==", shopId)),
+      (snap) => setBookings(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Booking).sort((a, b) => a.startAt.localeCompare(b.startAt))),
+      () => {},
+    );
+  }, [demo, shopId]);
 
   useEffect(() => {
     if (demo) return;

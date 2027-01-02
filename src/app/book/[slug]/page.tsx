@@ -274,7 +274,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
               </Card>
             ))}
           </div>
-          <p className="mt-8 text-center text-xs text-zinc-400">Reservas con CitaPro · {shop.loyaltyStampsForReward} sellos = {shop.loyaltyReward}</p>
+          <p className="mt-8 text-center text-xs text-zinc-400">Reservas con PeluBenzi · {shop.loyaltyStampsForReward} sellos = {shop.loyaltyReward}</p>
         </section>
       </div>
     </main>

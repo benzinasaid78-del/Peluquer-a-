@@ -32,7 +32,7 @@ function Gate({ children }: { children: ReactNode }) {
         <p className="mt-1 text-sm text-muted">En un minuto tendrás tu página de reservas lista para compartir.</p>
         <div className="mt-5 space-y-3">
           <Field label="Nombre del salón"><Input placeholder="Barbería Central" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Enlace de reservas" hint={`citapro.es/book/${slug || "tu-salon"}`}>
+          <Field label="Enlace de reservas" hint={`pelubenzi.es/book/${slug || "tu-salon"}`}>
             <Input placeholder="barberia-central" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} />
           </Field>
           <Button className="w-full" disabled={!name.trim() || !slug.trim()} onClick={() => s.createShop(name, slug)}>Crear salón</Button>

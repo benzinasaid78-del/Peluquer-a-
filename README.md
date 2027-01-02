@@ -1,4 +1,4 @@
-# Sistema de reservas para peluquerías y salones
+# PeluBenzi — Sistema de reservas para peluquerías y salones
 
 Reservas online con enlace/QR por salón, agenda del dueño, prevención atómica de doble reserva,
 recordatorios (stub intercambiable) y tarjeta de fidelidad por sellos.

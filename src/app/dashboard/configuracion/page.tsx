@@ -197,7 +197,7 @@ export default function Configuracion() {
           )}
 
           {section === "suscripcion" && (
-            <Card><CardHeader title="Suscripción" sub="Tu plan en CitaPro." action={<Badge tone="teal">Activa</Badge>} />
+            <Card><CardHeader title="Suscripción" sub="Tu plan en PeluBenzi." action={<Badge tone="teal">Activa</Badge>} />
               <div className="px-5 pb-5">
                 <div className="rounded-xl border border-line bg-canvas p-5">
                   <div className="flex flex-wrap items-end justify-between gap-2">

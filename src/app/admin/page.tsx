@@ -46,7 +46,7 @@ export default function Admin() {
       </header>
       <div className="mx-auto max-w-6xl px-5 py-8">
         <div className="anim-rise">
-          <h1 className="text-2xl font-semibold tracking-tight">Plataforma CitaPro</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Plataforma PeluBenzi</h1>
           <p className="mt-0.5 text-sm text-zinc-400">Negocios, suscripciones e ingresos recurrentes. Cifras de demostración hasta conectar la facturación.</p>
         </div>
 

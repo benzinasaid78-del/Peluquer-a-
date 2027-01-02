@@ -23,7 +23,7 @@ export function Logo({ dark }: { dark?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white shadow-card"><Scissors size={16} /></span>
-      <span className={cx("text-[15px] font-semibold tracking-tight", dark && "text-white")}>CitaPro</span>
+      <span className={cx("text-[15px] font-semibold tracking-tight", dark && "text-white")}>PeluBenzi</span>
     </span>
   );
 }

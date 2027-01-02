@@ -48,7 +48,7 @@ export default function Home() {
         <div className="anim-rise mx-auto mt-14 max-w-4xl overflow-hidden rounded-2xl border border-line bg-surface text-left shadow-pop">
           <div className="flex items-center gap-1.5 border-b border-line bg-zinc-50 px-4 py-2.5">
             <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-300" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
-            <span className="ml-3 rounded-md bg-surface px-2.5 py-0.5 text-xs text-muted ring-1 ring-line">citapro.es/dashboard</span>
+            <span className="ml-3 rounded-md bg-surface px-2.5 py-0.5 text-xs text-muted ring-1 ring-line">pelubenzi.es/dashboard</span>
           </div>
           <div className="grid sm:grid-cols-[180px_1fr]">
             <div className="hidden border-r border-line p-4 sm:block">
